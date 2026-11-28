@@ -12,7 +12,7 @@ import { buildCourseLessonSummary } from "@/lib/courseLessonSummary";
 import { courseLessonKey, parseLessonJsonArray, stageCourseLesson, withCourseLessonKey } from "@/lib/courseCreatePersistence";
 import { useDeletionPolicy } from "@/hooks/useDeletionPolicy";
 import { getAutoTranslateEnabled } from "@/lib/autoTranslatePreference";
-import { autoTranslateLessonDraftForSave, lessonNeedsArabicTranslation } from "@/lib/manualAutoTranslate";
+import { autoTranslateLessonDraftForSave, lessonNeedsAutoTranslation } from "@/lib/manualAutoTranslate";
 import type { CourseData, Lesson, CourseEditorContextType } from './types';
 export type { CourseData, Lesson } from './types';
 const CourseEditorContext = createContext<CourseEditorContextType | undefined>(undefined);
@@ -881,7 +881,7 @@ export const CourseEditorProvider: React.FC<{
       let draft = editor.isLessonModalOpen && lessonTitle && !editor.isLessonContentLoading
         ? withCourseLessonKey({ ...editor.currentLesson, isContentLoaded: true })
         : undefined;
-      if (mode !== "auto" && autoTranslateOn && draft && lessonNeedsArabicTranslation(draft)) {
+      if (mode !== "auto" && autoTranslateOn && draft && lessonNeedsAutoTranslation(draft)) {
         try {
           draft = await autoTranslateLessonDraftForSave(draft);
         } catch (err) {

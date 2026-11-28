@@ -13,7 +13,7 @@ import { useNotification } from "@/context/NotificationContext";
 import { SlideCard } from "./SlideCard";
 import AutoTranslateToggle, { useAutoTranslatePreference } from "@/components/AutoTranslateToggle";
 import { detectSlideLanguage } from "@/lib/slideLanguage";
-import { mergeSafeArabicSlidePatch, slideNeedsTabAutoTranslate, translateSingleSlideItem } from "@/lib/manualAutoTranslate";
+import { mergeSafeTranslatedSlidePatch, slideNeedsTabAutoTranslate, translateSingleSlideItem } from "@/lib/manualAutoTranslate";
 
 interface LessonSlidesBuilderProps {
   source: 'slides' | 'assignments' | 'questions';
@@ -178,16 +178,16 @@ export const LessonSlidesBuilder: React.FC<LessonSlidesBuilderProps> = ({
       const result = await translateSingleSlideItem(block, activeLang);
       if (fromTabSwitch) {
         if (!result.hasTranslatableSource || !result.changed) return;
-        const previewMerged = mergeSafeArabicSlidePatch(snapshotObj, snapshotObj, result.updated);
+        const previewMerged = mergeSafeTranslatedSlidePatch(snapshotObj, snapshotObj, result.updated, result.targetLang);
         if (JSON.stringify(previewMerged) === JSON.stringify(snapshotObj)) return;
         setCurrentLesson((prev: any) => {
           const prevList = [...(prev[source] || [])];
           const targetIndex = prevList.findIndex((item: any, idx: number) => (item?.id != null && block?.id != null ? item.id === block.id : idx === sIdx));
           if (targetIndex < 0) return prev;
-          prevList[targetIndex] = mergeSafeArabicSlidePatch(prevList[targetIndex], snapshotObj, result.updated);
+          prevList[targetIndex] = mergeSafeTranslatedSlidePatch(prevList[targetIndex], snapshotObj, result.updated, result.targetLang);
           return { ...prev, [source]: prevList };
         });
-        showToast("تمت الترجمة إلى العربية بنجاح", "success");
+        showToast(result.targetLang === 'en' ? "Translated to English successfully" : "تمت الترجمة إلى العربية بنجاح", "success");
         return;
       }
 
@@ -230,8 +230,8 @@ export const LessonSlidesBuilder: React.FC<LessonSlidesBuilderProps> = ({
     const idx = currentList.findIndex((b: any, i: number) => (b?.id ?? i) === sKey || i === sKey);
     const prevLang = idx >= 0 ? getSlideLang(currentList[idx], idx) : null;
     setSlideLanguages(prev => ({ ...prev, [sKey]: lang }));
-    if (prevLang === 'en' && lang === 'ar' && autoTranslateEnabled && idx >= 0 && slideNeedsTabAutoTranslate(currentList[idx])) {
-      void handleAutoTranslateSlide(idx, 'en', true);
+    if (prevLang && prevLang !== lang && autoTranslateEnabled && idx >= 0 && slideNeedsTabAutoTranslate(currentList[idx], lang)) {
+      void handleAutoTranslateSlide(idx, prevLang, true);
     }
   };
 

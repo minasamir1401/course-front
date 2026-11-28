@@ -21,7 +21,7 @@ import AnimatedFeedback from "@/components/AnimatedFeedback";
 import { InteractiveTag } from "@/components/InteractiveTag";
 import HtmlRenderer from "@/components/HtmlRenderer";
 import AutoTranslateToggle, { useAutoTranslatePreference } from "@/components/AutoTranslateToggle";
-import { activityNeedsArabicTranslation, translateSingleActivityItem } from "@/lib/manualAutoTranslate";
+import { activityNeedsTabAutoTranslate, mergeSafeTranslatedActivityPatch, translateSingleActivityItem } from "@/lib/manualAutoTranslate";
 
 
 import { useClusterInfo } from './hooks/useClusterInfo';
@@ -106,17 +106,26 @@ export default function EditSkillClusterPage() {
     }
   }, [isActivityModalOpen, editingActivity?.id]);
 
-  const handleAutoTranslateActivity = async (forcedFromLang?: 'ar' | 'en') => {
+  const handleAutoTranslateActivity = async (forcedFromLang?: 'ar' | 'en', fromTabSwitch = false) => {
     if (!editingActivity || translatingActivityRef.current) return;
     translatingActivityRef.current = true;
     setIsTranslatingActivity(true);
+    const snapshot = editingActivity;
     try {
-      const result = await translateSingleActivityItem(editingActivity, forcedFromLang || activityActiveLang);
+      const result = await translateSingleActivityItem(snapshot, forcedFromLang || activityActiveLang);
+      if (fromTabSwitch) {
+        if (!result.hasTranslatableSource || !result.changed) return;
+        const previewMerged = mergeSafeTranslatedActivityPatch(snapshot, snapshot, result.updated, result.targetLang);
+        if (JSON.stringify(previewMerged) === JSON.stringify(snapshot)) return;
+        setEditingActivity((current: any) => mergeSafeTranslatedActivityPatch(current, snapshot, result.updated, result.targetLang));
+        showToast(result.targetLang === 'en' ? 'Translated to English successfully' : 'تمت الترجمة إلى العربية بنجاح', 'success');
+        return;
+      }
       if (!result.hasTranslatableSource) {
         showToast(language === 'ar' ? 'لا يوجد نص للترجمة' : 'No translatable text found', 'info');
         return;
       }
-      setEditingActivity(result.updated);
+      setEditingActivity((current: any) => (current === snapshot ? result.updated : current));
       setActivityActiveLang(result.targetLang);
       if (result.changed) {
         showToast(language === 'ar' ? 'تمت الترجمة الفورية بنجاح' : 'Content translated successfully', 'success');
@@ -124,7 +133,9 @@ export default function EditSkillClusterPage() {
         showToast(language === 'ar' ? 'تعذرت ترجمة المحتوى حالياً؛ يرجى المحاولة مرة أخرى' : 'Translation returned unchanged text; please try again', 'error');
       }
     } catch (err: any) {
-      showToast(err.message || (language === 'ar' ? 'حدث خطأ أثناء الترجمة' : 'Translation failed'), 'error');
+      if (!fromTabSwitch) {
+        showToast(err.message || (language === 'ar' ? 'حدث خطأ أثناء الترجمة' : 'Translation failed'), 'error');
+      }
     } finally {
       translatingActivityRef.current = false;
       setIsTranslatingActivity(false);
@@ -132,9 +143,10 @@ export default function EditSkillClusterPage() {
   };
 
   const handleSwitchActivityLang = (nextLang: 'ar' | 'en') => {
+    const prevLang = activityActiveLang;
     setActivityActiveLang(nextLang);
-    if (nextLang === 'ar' && autoTranslateEnabled && editingActivity && activityNeedsArabicTranslation(editingActivity)) {
-      void handleAutoTranslateActivity('en');
+    if (prevLang !== nextLang && autoTranslateEnabled && editingActivity && activityNeedsTabAutoTranslate(editingActivity, nextLang)) {
+      void handleAutoTranslateActivity(prevLang, true);
     }
   };
 

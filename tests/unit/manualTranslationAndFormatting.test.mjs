@@ -446,7 +446,10 @@ test('useExamSubmit honors AutoTranslateToggle for both super-admin and school-a
           '@/lib/examEditingPayload': loadTs('../../src/lib/examEditingPayload.ts'),
           '@/lib/moduleCreationWorkflow': { buildCreatedModulePortalHref: () => null },
           '@/lib/autoTranslatePreference': { getAutoTranslateEnabled: () => enabled },
-          '@/lib/manualAutoTranslate': { questionNeedsArabicTranslation: (q) => Boolean(q?.textEn && !q?.text) },
+          '@/lib/manualAutoTranslate': {
+            questionNeedsArabicTranslation: (q) => Boolean(q?.textEn && !q?.text),
+            questionNeedsAutoTranslation: (q) => Boolean((q?.textEn && !q?.text) || (q?.text && !q?.textEn)),
+          },
           '@/lib/excelAutoTranslate': {
             autoTranslateQuestionsList: async (qs) => qs.map((q) => ({ ...q, text: `عربي: ${q.textEn || q.text}` })),
           },
@@ -576,4 +579,144 @@ test('security hardening: image-utils, rescueMissingImages, sanitizeEditorHtml, 
   } finally {
     await browser.close();
   }
+});
+
+test('bidirectional AR <-> EN auto-translation supports tab switching, save helpers, skill metadata, and JSON key safety', async () => {
+  const { manual } = loadManualAutoTranslateModule();
+
+  // JSON option keys like {"choices": ["أحمر"]} must NOT count as existing English option text.
+  assert.equal(
+    manual.questionNeedsTabAutoTranslate(
+      {
+        id: 'q-json-ar',
+        type: 'GROUP_SORTING',
+        text: 'صنف الكلمات',
+        textEn: 'Classify words',
+        options: JSON.stringify({ choices: ['تفاحة', 'سيارة'] }),
+        optionsEn: '',
+      },
+      'en',
+    ),
+    true,
+  );
+  assert.equal(
+    manual.questionNeedsTabAutoTranslate(
+      {
+        id: 'q-json-bilingual',
+        type: 'MCQ',
+        text: 'سؤال',
+        textEn: 'Question',
+        options: JSON.stringify({ choices: ['تفاحة', 'سيارة'] }),
+        optionsEn: JSON.stringify({ choices: ['Apple', 'Car'] }),
+      },
+      'en',
+    ),
+    false,
+  );
+
+  await withMockedTranslateApi(
+    (raw, from, to) => {
+      if (from === 'ar' && to === 'en') {
+        if (raw.includes('النباتات الخضراء')) return '<p><strong>Green plants</strong> make food</p>';
+        if (raw.includes('تلميح إضافي')) return 'Extra hint';
+        if (raw.includes('الميل ثابت')) return 'Slope is constant';
+        if (raw.includes('القاهرة')) return 'Cairo';
+        if (raw.includes('الإسكندرية')) return 'Alexandria';
+        if (raw.includes('ما عاصمة مصر؟')) return 'What is the capital of Egypt?';
+        if (raw.includes('الأحياء')) return 'Biology';
+        if (raw.includes('الجبر')) return 'Algebra';
+        if (raw.includes('عنوان عربي')) return 'Arabic Title';
+        if (raw.includes('درس المعادلات')) return 'Equations Lesson';
+        if (raw.includes('المهارة الأولى')) return 'First Skill';
+        return `EN[${raw}]`;
+      }
+      if (from === 'en' && to === 'ar') {
+        if (raw.includes('Photosynthesis')) return 'البناء الضوئي';
+        return `AR[${raw}]`;
+      }
+      return raw;
+    },
+    async () => {
+      // 1. Tab switch AR -> EN on a slide with mergeSafeTranslatedSlidePatch protecting in-flight EN edits
+      const slideSnapshot = {
+        id: 'slide-ar-1',
+        type: 'TEXT',
+        title: 'البناء الضوئي',
+        titleEn: '',
+        content: '<p><strong>النباتات الخضراء</strong> تصنع الغذاء</p>',
+        contentEn: '',
+        hint: 'تلميح إضافي',
+        hintEn: '',
+        skill: 'الأحياء',
+        skillEn: '',
+      };
+      assert.equal(manual.slideNeedsTabAutoTranslate(slideSnapshot, 'en'), true);
+      const slideTr = await manual.translateSingleSlideItem(slideSnapshot, 'ar');
+      assert.equal(slideTr.targetLang, 'en');
+      assert.equal(slideTr.changed, true);
+      assert.match(slideTr.updated.contentEn, /Green plants/);
+      assert.equal(slideTr.updated.hintEn, 'Extra hint');
+
+      // Simulate user already edited titleEn while translation was in flight -> titleEn must not be overwritten, while contentEn applies.
+      const inFlightCurrent = { ...slideSnapshot, titleEn: 'Custom Title Typed Live' };
+      const safelyMerged = manual.mergeSafeTranslatedSlidePatch(inFlightCurrent, slideSnapshot, slideTr.updated, 'en');
+      assert.equal(safelyMerged.titleEn, 'Custom Title Typed Live');
+      assert.match(safelyMerged.contentEn, /Green plants/);
+
+      // 2. Question save helper handles AR -> EN and mixed EN+AR in one pass
+      const savedQ = await manual.autoTranslateQuestionForSave({
+        id: 'q-mixed-1',
+        type: 'MCQ',
+        text: 'ما عاصمة مصر؟',
+        options: ['القاهرة', 'الإسكندرية'],
+        correctAnswer: 'القاهرة',
+        hint: '',
+        hintEn: 'Photosynthesis',
+      });
+      assert.equal(savedQ.textEn, 'What is the capital of Egypt?');
+      assert.deepEqual(savedQ.optionsEn, ['Cairo', 'Alexandria']);
+      assert.equal(savedQ.correctAnswerEn, 'Cairo');
+      assert.equal(savedQ.hint, 'البناء الضوئي');
+
+      // 3. Activity save helper handles AR -> EN without clobbering Arabic
+      const savedAct = await manual.autoTranslateActivityForSave({
+        id: 'act-ar-1',
+        type: 'MCQ',
+        title: 'عنوان عربي',
+        questionText: '<p>النباتات الخضراء</p>',
+        options: JSON.stringify({ choices: ['القاهرة', 'الإسكندرية'] }),
+        correctAnswer: 'القاهرة',
+        hint: 'تلميح إضافي',
+        skill: 'الأحياء',
+      });
+      assert.equal(savedAct.title, 'عنوان عربي');
+      assert.equal(savedAct.titleEn, 'Arabic Title');
+      assert.match(savedAct.questionTextEn, /Green plants/);
+      assert.equal(JSON.parse(savedAct.optionsEn).choices[0], 'Cairo');
+      assert.equal(savedAct.correctAnswerEn, 'Cairo');
+      assert.equal(savedAct.hintEn, 'Extra hint');
+
+      // 4. Draft lesson save translates AR -> EN across lesson metadata + slides + sections
+      const savedLesson = await manual.autoTranslateLessonDraftForSave({
+        domain: 'الجبر',
+        slides: [
+          {
+            id: 's-ar-draft',
+            type: 'TEXT',
+            title: 'درس المعادلات',
+            titleEn: 'New Content',
+            content: '<p>النباتات الخضراء</p>',
+            sections: [{ id: 'sec-1', type: 'EXPLANATION', content: 'الميل ثابت' }],
+          },
+        ],
+        questions: [],
+        assignments: [],
+      });
+      assert.equal(savedLesson.domain, 'الجبر');
+      assert.equal(savedLesson.domainEn, 'Algebra');
+      assert.equal(savedLesson.slides[0].titleEn, 'Equations Lesson');
+      assert.match(savedLesson.slides[0].contentEn, /Green plants/);
+      assert.equal(savedLesson.slides[0].sections[0].contentEn, 'Slope is constant');
+    },
+  );
 });

@@ -4,9 +4,16 @@ import {
   autoTranslateQuestionsList,
   autoTranslateSlidesList,
   disambiguateTranslatedOptions,
+  extractOptionTextValues,
   hasArabicVisibleText,
+  hasMixedArabicHtmlBlocks,
   hasMixedEnglishHtmlBlocks,
+  isArabicWithoutEnglish,
+  isEmptyOptionsValue,
   isEnglishWithoutArabic,
+  optionsHaveArabicText,
+  optionsHaveEnglishText,
+  optionsValuesEqual,
 } from './excelAutoTranslate';
 import { translateMetadataFields } from './questionMetadataTranslation';
 import { escapeHtmlAttr, extractImageUrls, isSafeImageUrl } from './image-utils';
@@ -18,6 +25,8 @@ import {
 } from './slideLanguage';
 
 const ARABIC_LETTER_RE = /[\u0621-\u064A\u0671-\u06D3]/;
+
+const LATIN_LETTER_RE = /[A-Za-z]/;
 
 function rescueMissingImages(sourceHtml: string, translatedHtml: string): string {
   const srcImgs = extractImageUrls(sourceHtml);
@@ -162,7 +171,13 @@ async function translateOptionsAndAnswersSingle(
     }
     const translatedRaw = await translateBatch(rawOpts, from, to);
     const trOpts = disambiguateTranslatedOptions(rawOpts, translatedRaw);
-    const changed = trOpts.some((val, i) => val !== rawOpts[i] && (!to || to !== 'ar' || ARABIC_LETTER_RE.test(cleanVisibleText(val)) || !isEnglishOnlyText(val)));
+    const changed = trOpts.some((val, i) => {
+      if (val === rawOpts[i]) return false;
+      const clean = cleanVisibleText(val);
+      return to === 'ar'
+        ? (ARABIC_LETTER_RE.test(clean) || !isEnglishOnlyText(val))
+        : (LATIN_LETTER_RE.test(clean) || !hasArabicLetters(val));
+    });
 
     const dict = new Map<string, string>();
     rawOpts.forEach((o, i) => {
@@ -225,9 +240,41 @@ function didTranslationSucceed(source: string, translated: string, to: 'ar' | 'e
   if (!source || !cleanVisibleText(source)) return false;
   if (!translated || !translated.trim()) return false;
   if (translated !== source) {
-    return to === 'ar' ? (hasArabicLetters(translated) || !isEnglishOnlyText(translated)) : true;
+    return to === 'ar'
+      ? (hasArabicLetters(translated) || !isEnglishOnlyText(translated))
+      : (LATIN_LETTER_RE.test(cleanVisibleText(translated)) || !hasArabicLetters(translated));
   }
-  return to === 'ar' ? hasArabicLetters(translated) : isEnglishOnlyText(translated);
+  return to === 'ar'
+    ? hasArabicLetters(translated)
+    : (LATIN_LETTER_RE.test(cleanVisibleText(translated)) && !hasArabicLetters(translated));
+}
+
+function optionsNeedTranslationToArabic(item: any): boolean {
+  if (!item || typeof item !== 'object') return false;
+  if (optionsHaveArabicText(item.options)) return false;
+  return optionsHaveEnglishText(item.options) || optionsHaveEnglishText(item.optionsEn);
+}
+
+function optionsNeedTranslationToEnglish(item: any): boolean {
+  if (!item || typeof item !== 'object') return false;
+  if (!optionsHaveArabicText(item.options)) return false;
+  if (isEmptyOptionsValue(item.optionsEn)) return true;
+  if (optionsValuesEqual(item.optionsEn, item.options)) return true;
+  return optionsHaveArabicText(item.optionsEn) && !optionsHaveEnglishText(item.optionsEn);
+}
+
+function hasTextNeedToEnglish(arVal: unknown, enVal: unknown, kind: 'content' | 'metadata' = 'content'): boolean {
+  if (hasMixedArabicHtmlBlocks(enVal, kind)) return true;
+  const arHas = hasArabicVisibleText(arVal);
+  if (arHas) {
+    const enStr = String(enVal ?? '').trim();
+    const arStr = String(arVal ?? '').trim();
+    if (!enStr) return true;
+    if (enStr === arStr) return true;
+    if (isArabicWithoutEnglish(enVal, kind)) return true;
+    return false;
+  }
+  return !String(arVal ?? '').trim() && isArabicWithoutEnglish(enVal, kind);
 }
 
 export function slideNeedsArabicTranslation(slide: any): boolean {
@@ -258,10 +305,8 @@ export function slideNeedsArabicTranslation(slide: any): boolean {
   }
 
   const label = String(slide.label || slide.type || '').toUpperCase();
-  if (label !== 'TRUE_FALSE') {
-    const optsStr = typeof slide.options === 'string' ? slide.options : JSON.stringify(slide.options ?? '');
-    const optsEnStr = typeof slide.optionsEn === 'string' ? slide.optionsEn : JSON.stringify(slide.optionsEn ?? '');
-    if (isEnglishWithoutArabic(optsStr) || (!hasArabicVisibleText(optsStr) && isEnglishWithoutArabic(optsEnStr))) {
+  if (slide.type === 'QUESTION' && label !== 'TRUE_FALSE') {
+    if (optionsNeedTranslationToArabic(slide)) {
       return true;
     }
   }
@@ -274,6 +319,42 @@ export function slideNeedsArabicTranslation(slide: any): boolean {
   }
 
   return false;
+}
+
+export function slideNeedsEnglishTranslation(slide: any): boolean {
+  if (!slide || typeof slide !== 'object') return false;
+  const arBody = slide.content || slide.text || '';
+  const enBody = slide.contentEn || slide.textEn || '';
+  const arTitle = isDefaultSlideTitle(slide.title) ? '' : (slide.title || '');
+  const enTitle = isDefaultSlideTitle(slide.titleEn) ? '' : (slide.titleEn || '');
+
+  if (hasTextNeedToEnglish(arBody, enBody)) return true;
+  if (hasTextNeedToEnglish(arTitle, enTitle)) return true;
+
+  for (const field of ['hint', 'explanation', 'tip', 'keyInsight']) {
+    if (hasTextNeedToEnglish(slide[field], slide[`${field}En`])) return true;
+  }
+
+  if (Array.isArray(slide.sections)) {
+    for (const sec of slide.sections) {
+      if (hasTextNeedToEnglish(sec?.content ?? sec?.text, sec?.contentEn ?? sec?.textEn)) return true;
+    }
+  }
+
+  const label = String(slide.label || slide.type || '').toUpperCase();
+  if (slide.type === 'QUESTION' && label !== 'TRUE_FALSE') {
+    if (optionsNeedTranslationToEnglish(slide)) return true;
+  }
+
+  for (const mf of ['domain', 'standard', 'indicator', 'learningOutcome', 'skill']) {
+    if (hasTextNeedToEnglish(slide[mf], slide[`${mf}En`], 'metadata')) return true;
+  }
+
+  return false;
+}
+
+export function slideNeedsAutoTranslation(slide: any): boolean {
+  return slideNeedsArabicTranslation(slide) || slideNeedsEnglishTranslation(slide);
 }
 
 export function questionNeedsArabicTranslation(q: any): boolean {
@@ -300,15 +381,43 @@ export function questionNeedsArabicTranslation(q: any): boolean {
   }
 
   const qType = String(q.type || q.label || '').toUpperCase();
-  if (qType !== 'TRUE_FALSE') {
-    const optsStr = typeof q.options === 'string' ? q.options : JSON.stringify(q.options ?? '');
-    const optsEnStr = typeof q.optionsEn === 'string' ? q.optionsEn : JSON.stringify(q.optionsEn ?? '');
-    if (isEnglishWithoutArabic(optsStr) || (!hasArabicVisibleText(optsStr) && isEnglishWithoutArabic(optsEnStr))) {
+  if (qType !== 'TRUE_FALSE' && qType !== 'TEXT') {
+    if (optionsNeedTranslationToArabic(q)) {
       return true;
     }
   }
 
   return false;
+}
+
+export function questionNeedsEnglishTranslation(q: any): boolean {
+  if (!q || typeof q !== 'object') return false;
+  if (hasTextNeedToEnglish(q.text || '', q.textEn || '')) return true;
+
+  for (const field of ['hint', 'explanation', 'tip', 'keyInsight']) {
+    if (hasTextNeedToEnglish(q[field], q[`${field}En`])) return true;
+  }
+
+  if (Array.isArray(q.sections)) {
+    for (const sec of q.sections) {
+      if (hasTextNeedToEnglish(sec?.content ?? sec?.text, sec?.contentEn ?? sec?.textEn)) return true;
+    }
+  }
+
+  const qType = String(q.type || q.label || '').toUpperCase();
+  if (qType !== 'TRUE_FALSE' && qType !== 'TEXT') {
+    if (optionsNeedTranslationToEnglish(q)) return true;
+  }
+
+  for (const mf of ['course', 'section', 'domain', 'standard', 'learningOutcome', 'indicator', 'skill', 'subskill', 'microSkill', 'errorPattern']) {
+    if (hasTextNeedToEnglish(q[mf], q[`${mf}En`], 'metadata')) return true;
+  }
+
+  return false;
+}
+
+export function questionNeedsAutoTranslation(q: any): boolean {
+  return questionNeedsArabicTranslation(q) || questionNeedsEnglishTranslation(q);
 }
 
 export function activityNeedsArabicTranslation(activity: any): boolean {
@@ -333,13 +442,39 @@ export function activityNeedsArabicTranslation(activity: any): boolean {
   }
   const type = String(activity.type || '').toUpperCase();
   if (type !== 'TRUE_FALSE') {
-    const optsStr = typeof activity.options === 'string' ? activity.options : JSON.stringify(activity.options ?? '');
-    const optsEnStr = typeof activity.optionsEn === 'string' ? activity.optionsEn : JSON.stringify(activity.optionsEn ?? '');
-    if (isEnglishWithoutArabic(optsStr) || (!hasArabicVisibleText(optsStr) && isEnglishWithoutArabic(optsEnStr))) {
+    if (optionsNeedTranslationToArabic(activity)) {
       return true;
     }
   }
   return false;
+}
+
+export function activityNeedsEnglishTranslation(activity: any): boolean {
+  if (!activity || typeof activity !== 'object') return false;
+  const pairs: [string, string, 'content' | 'metadata'][] = [
+    ['title', 'titleEn', 'content'],
+    ['questionText', 'questionTextEn', 'content'],
+    ['explanation', 'explanationEn', 'content'],
+    ['hint', 'hintEn', 'content'],
+    ['tip', 'tipEn', 'content'],
+    ['keyInsight', 'keyInsightEn', 'content'],
+    ['standard', 'standardEn', 'metadata'],
+    ['indicator', 'indicatorEn', 'metadata'],
+    ['learningOutcome', 'learningOutcomeEn', 'metadata'],
+    ['skill', 'skillEn', 'metadata'],
+  ];
+  for (const [arKey, enKey, kind] of pairs) {
+    if (hasTextNeedToEnglish(activity[arKey], activity[enKey], kind)) return true;
+  }
+  const type = String(activity.type || '').toUpperCase();
+  if (type !== 'TRUE_FALSE') {
+    if (optionsNeedTranslationToEnglish(activity)) return true;
+  }
+  return false;
+}
+
+export function activityNeedsAutoTranslation(activity: any): boolean {
+  return activityNeedsArabicTranslation(activity) || activityNeedsEnglishTranslation(activity);
 }
 
 export function lessonNeedsArabicTranslation(lesson: any): boolean {
@@ -362,27 +497,52 @@ export function lessonNeedsArabicTranslation(lesson: any): boolean {
   return false;
 }
 
+export function lessonNeedsEnglishTranslation(lesson: any): boolean {
+  if (!lesson || typeof lesson !== 'object') return false;
+  const metaPairs: [string, string, 'content' | 'metadata'][] = [
+    ['domain', 'domainEn', 'metadata'],
+    ['standards', 'standardsEn', 'metadata'],
+    ['indicators', 'indicatorsEn', 'metadata'],
+    ['learningOutcomes', 'learningOutcomesEn', 'metadata'],
+  ];
+  for (const [arKey, enKey, kind] of metaPairs) {
+    if (hasTextNeedToEnglish(lesson[arKey], lesson[enKey], kind)) return true;
+  }
+  if (Array.isArray(lesson.slides) && lesson.slides.some(slideNeedsEnglishTranslation)) return true;
+  if (Array.isArray(lesson.questions) && lesson.questions.some(questionNeedsEnglishTranslation)) return true;
+  if (Array.isArray(lesson.assignments) && lesson.assignments.some(questionNeedsEnglishTranslation)) return true;
+  return false;
+}
+
+export function lessonNeedsAutoTranslation(lesson: any): boolean {
+  return lessonNeedsArabicTranslation(lesson) || lessonNeedsEnglishTranslation(lesson);
+}
+
 export async function autoTranslateLessonDraftForSave<T extends Record<string, any>>(lesson: T): Promise<T> {
-  if (!lesson || typeof lesson !== 'object' || !lessonNeedsArabicTranslation(lesson)) return lesson;
+  if (!lesson || typeof lesson !== 'object' || !lessonNeedsAutoTranslation(lesson)) return lesson;
 
   const sanitizeForSlides = (slides: any[]) =>
     slides.map((slide) => {
       if (!slide || typeof slide !== 'object') return slide;
-      // Do not allow default placeholder title to pass as existing Arabic if body is English.
-      if (isDefaultSlideTitle(slide.title) && !hasArabicLetters(slide.content || slide.text || '') && isEnglishOnlyText(slide.contentEn || slide.textEn || slide.content || slide.text || '')) {
-        return { ...slide, title: '' };
+      const nextSlide = { ...slide };
+      // Do not allow default placeholder title to block translating real body language into the other language.
+      if (isDefaultSlideTitle(nextSlide.title) && !hasArabicLetters(nextSlide.content || nextSlide.text || '') && isEnglishOnlyText(nextSlide.contentEn || nextSlide.textEn || nextSlide.content || nextSlide.text || '')) {
+        nextSlide.title = '';
       }
-      return slide;
+      if (isDefaultSlideTitle(nextSlide.titleEn) && hasArabicLetters(nextSlide.content || nextSlide.text || '') && !hasArabicLetters(nextSlide.contentEn || nextSlide.textEn || '') && !isDefaultSlideTitle(nextSlide.title)) {
+        nextSlide.titleEn = '';
+      }
+      return nextSlide;
     });
 
   const [slides, questions, assignments, translatedMeta] = await Promise.all([
-    Array.isArray(lesson.slides) && lesson.slides.some(slideNeedsArabicTranslation)
+    Array.isArray(lesson.slides) && lesson.slides.some(slideNeedsAutoTranslation)
       ? autoTranslateSlidesList(sanitizeForSlides(lesson.slides))
       : Promise.resolve(lesson.slides),
-    Array.isArray(lesson.questions) && lesson.questions.some(questionNeedsArabicTranslation)
+    Array.isArray(lesson.questions) && lesson.questions.some(questionNeedsAutoTranslation)
       ? autoTranslateQuestionsList(lesson.questions)
       : Promise.resolve(lesson.questions),
-    Array.isArray(lesson.assignments) && lesson.assignments.some(questionNeedsArabicTranslation)
+    Array.isArray(lesson.assignments) && lesson.assignments.some(questionNeedsAutoTranslation)
       ? autoTranslateQuestionsList(lesson.assignments)
       : Promise.resolve(lesson.assignments),
     autoTranslateLessonMetadata({
@@ -419,73 +579,88 @@ export async function translateSingleSlideItem(
 ): Promise<{ updated: any; targetLang: 'ar' | 'en'; changed: boolean; hasTranslatableSource: boolean }> {
   if (!block) return { updated: block, targetLang: activeLang, changed: false, hasTranslatableSource: false };
 
-  // Smart direction recovery: if teacher typed English in Arabic tab (often with default Arabic title), translate EN -> AR.
+  // Smart direction recovery: handle English typed in Arabic tab (EN->AR) and Arabic typed in English tab (AR->EN).
   const bodyAr = block.content || block.text || '';
   const bodyEn = block.contentEn || block.textEn || '';
   const nonDefaultTitle = isDefaultSlideTitle(block.title) ? '' : (block.title || '');
-  const optsRaw = typeof block.options === 'string' ? block.options : JSON.stringify(block.options ?? '');
+  const nonDefaultTitleEn = isDefaultSlideTitle(block.titleEn) ? '' : (block.titleEn || '');
   const isActuallyEnglishInArTab =
     activeLang === 'ar'
     && !hasArabicLetters(bodyAr)
     && !hasArabicLetters(nonDefaultTitle)
-    && (isEnglishOnlyText(bodyAr) || isEnglishOnlyText(bodyEn) || isEnglishOnlyText(nonDefaultTitle) || isEnglishOnlyText(optsRaw));
+    && (isEnglishOnlyText(bodyAr) || isEnglishOnlyText(bodyEn) || isEnglishOnlyText(nonDefaultTitle) || optionsHaveEnglishText(block.options));
+  const sectionsList = Array.isArray(block.sections) ? block.sections : [];
+  const hasAnyEnInEnFields =
+    LATIN_LETTER_RE.test(cleanVisibleText(bodyEn))
+    || LATIN_LETTER_RE.test(cleanVisibleText(nonDefaultTitleEn))
+    || ['hint', 'explanation', 'tip', 'keyInsight'].some((f) => LATIN_LETTER_RE.test(cleanVisibleText(block[`${f}En`])))
+    || sectionsList.some((sec: any) => LATIN_LETTER_RE.test(cleanVisibleText(sec?.contentEn || sec?.textEn)))
+    || optionsHaveEnglishText(block.optionsEn);
+  const isActuallyArabicInEnTab =
+    activeLang === 'en'
+    && (
+      hasArabicLetters(bodyEn)
+      || hasArabicLetters(nonDefaultTitleEn)
+      || (!hasAnyEnInEnFields && (hasArabicLetters(bodyAr) || hasArabicLetters(nonDefaultTitle) || optionsHaveArabicText(block.options)))
+    );
 
-  const from: 'ar' | 'en' = isActuallyEnglishInArTab ? 'en' : activeLang;
+  const from: 'ar' | 'en' = isActuallyEnglishInArTab ? 'en' : (isActuallyArabicInEnTab ? 'ar' : activeLang);
   const to: 'ar' | 'en' = from === 'ar' ? 'en' : 'ar';
 
   const srcTitle = from === 'ar'
-    ? (isDefaultSlideTitle(block.title) ? '' : (block.title || ''))
-    : (block.titleEn || (isEnglishOnlyText(nonDefaultTitle) ? nonDefaultTitle : ''));
+    ? (nonDefaultTitle || (hasArabicLetters(nonDefaultTitleEn) ? nonDefaultTitleEn : ''))
+    : (nonDefaultTitleEn || (isEnglishOnlyText(nonDefaultTitle) ? nonDefaultTitle : ''));
   const srcContent = from === 'ar'
-    ? (block.content || block.text || '')
-    : (block.contentEn || block.textEn || (isEnglishOnlyText(bodyAr) ? bodyAr : ''));
+    ? (bodyAr || (hasArabicLetters(bodyEn) ? bodyEn : ''))
+    : (bodyEn || (isEnglishOnlyText(bodyAr) ? bodyAr : ''));
 
   const extraFields = ['hint', 'explanation', 'tip', 'keyInsight'] as const;
   const srcExtras = extraFields.map((f) =>
     from === 'ar'
-      ? (block[f] || '')
+      ? (block[f] || (hasArabicLetters(block[`${f}En`]) ? block[`${f}En`] : ''))
       : (block[`${f}En`] || (isEnglishOnlyText(block[f]) ? block[f] : '')),
   );
 
-  const sectionsList = Array.isArray(block.sections) ? block.sections : [];
-  const srcSections: string[] = sectionsList.map((sec: any) =>
-    from === 'ar'
-      ? String(sec?.content || sec?.text || '')
-      : String(sec?.contentEn || sec?.textEn || (isEnglishOnlyText(sec?.content || sec?.text) ? (sec?.content || sec?.text) : '')),
-  );
+  const srcSections: string[] = sectionsList.map((sec: any) => {
+    const arS = String(sec?.content || sec?.text || '');
+    const enS = String(sec?.contentEn || sec?.textEn || '');
+    return from === 'ar'
+      ? (arS || (hasArabicLetters(enS) ? enS : ''))
+      : (enS || (isEnglishOnlyText(arS) ? arS : ''));
+  });
 
   const baseTexts = [srcTitle, srcContent, ...srcExtras, ...srcSections];
   const hasAnyBaseSource = baseTexts.some((t) => cleanVisibleText(t).length > 0);
   const srcOpts = from === 'ar'
-    ? block.options
-    : (block.optionsEn !== undefined && block.optionsEn !== null && !(Array.isArray(block.optionsEn) && block.optionsEn.length === 0)
-      ? block.optionsEn
-      : block.options);
+    ? (!isEmptyOptionsValue(block.options) ? block.options : block.optionsEn)
+    : (!isEmptyOptionsValue(block.optionsEn) ? block.optionsEn : block.options);
   const srcAns = from === 'ar'
-    ? block.correctAnswer
-    : (block.correctAnswerEn !== undefined && block.correctAnswerEn !== null && block.correctAnswerEn !== ''
-      ? block.correctAnswerEn
-      : block.correctAnswer);
+    ? (block.correctAnswer !== undefined && block.correctAnswer !== null && block.correctAnswer !== '' ? block.correctAnswer : block.correctAnswerEn)
+    : (block.correctAnswerEn !== undefined && block.correctAnswerEn !== null && block.correctAnswerEn !== '' ? block.correctAnswerEn : block.correctAnswer);
   const srcMulti = from === 'ar'
-    ? block.correctAnswers
+    ? (Array.isArray(block.correctAnswers) && block.correctAnswers.length > 0 ? block.correctAnswers : block.correctAnswersEn)
     : (Array.isArray(block.correctAnswersEn) && block.correctAnswersEn.length > 0 ? block.correctAnswersEn : block.correctAnswers);
 
-  const hasOptionsSource = block.type === 'QUESTION' && cleanVisibleText(typeof srcOpts === 'string' ? srcOpts : JSON.stringify(srcOpts ?? '')).length > 0;
+  const skipOptsTranslation =
+    block.type !== 'QUESTION'
+    || (to === 'ar' && optionsHaveArabicText(block.options))
+    || (to === 'en' && !optionsNeedTranslationToEnglish(block));
+  const hasOptionsSource = !skipOptsTranslation && extractOptionTextValues(srcOpts).some((v) => cleanVisibleText(v).length > 0);
   if (!hasAnyBaseSource && !hasOptionsSource) {
     return { updated: block, targetLang: to, changed: false, hasTranslatableSource: false };
   }
 
   const [baseTranslations, optsResult, metaPatch] = await Promise.all([
     hasAnyBaseSource ? translateBatch(baseTexts, from, to) : Promise.resolve(baseTexts),
-    block.type === 'QUESTION'
+    !skipOptsTranslation
       ? translateOptionsAndAnswersSingle(srcOpts, srcAns, srcMulti, from, to, String(block.label || block.type || ''))
-      : Promise.resolve({ options: block.options, correctAnswer: block.correctAnswer, correctAnswers: block.correctAnswers, changed: false }),
+      : Promise.resolve({ options: to === 'en' ? block.optionsEn : block.options, correctAnswer: to === 'en' ? block.correctAnswerEn : block.correctAnswer, correctAnswers: to === 'en' ? block.correctAnswersEn : block.correctAnswers, changed: false }),
     translateMetadataFields(block, to).catch(() => ({} as Record<string, string>)),
   ]);
 
   let cursor = 0;
   const trTitle = baseTranslations[cursor++] || '';
-  let trContent = rescueMissingImages(srcContent, baseTranslations[cursor++] || '');
+  const trContent = rescueMissingImages(srcContent, baseTranslations[cursor++] || '');
   const trExtras = extraFields.map((_, idx) => rescueMissingImages(srcExtras[idx] || '', baseTranslations[cursor++] || ''));
   const trSections = srcSections.map((srcSec, idx) => rescueMissingImages(srcSec, baseTranslations[cursor + idx] || ''));
 
@@ -498,13 +673,21 @@ export async function translateSingleSlideItem(
   const updated: any = { ...block, ...metaPatch };
 
   if (to === 'en') {
+    if (!hasArabicLetters(updated.title || '') && srcTitle && hasArabicLetters(srcTitle)) updated.title = srcTitle;
+    if (!hasArabicLetters(updated.content || updated.text || '') && srcContent && hasArabicLetters(srcContent)) {
+      updated.content = srcContent;
+      updated.text = srcContent;
+    }
     if (trTitle) updated.titleEn = trTitle;
     if (trContent) {
       updated.contentEn = trContent;
       updated.textEn = trContent;
     }
-    extraFields.forEach((f, i) => { if (trExtras[i]) updated[`${f}En`] = trExtras[i]; });
-    if (block.type === 'QUESTION') {
+    extraFields.forEach((f, i) => {
+      if (!hasArabicLetters(updated[f] || '') && srcExtras[i] && hasArabicLetters(srcExtras[i])) updated[f] = srcExtras[i];
+      if (trExtras[i]) updated[`${f}En`] = trExtras[i];
+    });
+    if (block.type === 'QUESTION' && !skipOptsTranslation) {
       updated.optionsEn = optsResult.options;
       if (optsResult.correctAnswer !== undefined) updated.correctAnswerEn = optsResult.correctAnswer;
       if (optsResult.correctAnswers !== undefined) updated.correctAnswersEn = optsResult.correctAnswers;
@@ -512,6 +695,7 @@ export async function translateSingleSlideItem(
     if (sectionsList.length > 0) {
       updated.sections = sectionsList.map((sec: any, i: number) => ({
         ...sec,
+        content: (!hasArabicLetters(sec.content || sec.text || '') && srcSections[i] && hasArabicLetters(srcSections[i])) ? srcSections[i] : (sec.content ?? sec.text ?? ''),
         contentEn: trSections[i] || sec.contentEn || sec.content || '',
       }));
     }
@@ -531,7 +715,7 @@ export async function translateSingleSlideItem(
     }
     extraFields.forEach((f, i) => { if (trExtras[i]) updated[f] = trExtras[i]; });
 
-    if (block.type === 'QUESTION') {
+    if (block.type === 'QUESTION' && !skipOptsTranslation) {
       if (!updated.optionsEn || (Array.isArray(updated.optionsEn) && updated.optionsEn.length === 0)) {
         updated.optionsEn = srcOpts;
       }
@@ -566,45 +750,59 @@ export async function translateSingleQuestionItem(
 
   const textAr = question.text || '';
   const textEn = question.textEn || '';
-  const optsRaw = typeof question.options === 'string' ? question.options : JSON.stringify(question.options ?? '');
   const isActuallyEnglishInArTab =
     activeLang === 'ar'
     && !hasArabicLetters(textAr)
-    && (isEnglishOnlyText(textAr) || isEnglishOnlyText(textEn) || isEnglishOnlyText(optsRaw));
+    && (isEnglishOnlyText(textAr) || isEnglishOnlyText(textEn) || optionsHaveEnglishText(question.options));
+  const sectionsList = Array.isArray(question.sections) ? question.sections : [];
+  const hasAnyEnInEnFields =
+    LATIN_LETTER_RE.test(cleanVisibleText(textEn))
+    || ['explanation', 'hint', 'tip', 'keyInsight'].some((f) => LATIN_LETTER_RE.test(cleanVisibleText(question[`${f}En`])))
+    || sectionsList.some((sec: any) => LATIN_LETTER_RE.test(cleanVisibleText(sec?.contentEn || sec?.textEn)))
+    || optionsHaveEnglishText(question.optionsEn);
+  const isActuallyArabicInEnTab =
+    activeLang === 'en'
+    && (
+      hasArabicLetters(textEn)
+      || (!hasAnyEnInEnFields && (hasArabicLetters(textAr) || optionsHaveArabicText(question.options)))
+    );
 
-  const from: 'ar' | 'en' = isActuallyEnglishInArTab ? 'en' : activeLang;
+  const from: 'ar' | 'en' = isActuallyEnglishInArTab ? 'en' : (isActuallyArabicInEnTab ? 'ar' : activeLang);
   const to: 'ar' | 'en' = from === 'ar' ? 'en' : 'ar';
 
-  const srcText = from === 'ar' ? textAr : (textEn || (isEnglishOnlyText(textAr) ? textAr : ''));
+  const srcText = from === 'ar'
+    ? (textAr || (hasArabicLetters(textEn) ? textEn : ''))
+    : (textEn || (isEnglishOnlyText(textAr) ? textAr : ''));
   const extraFields = ['explanation', 'hint', 'tip', 'keyInsight'] as const;
   const srcExtras = extraFields.map((f) =>
     from === 'ar'
-      ? (question[f] || '')
+      ? (question[f] || (hasArabicLetters(question[`${f}En`]) ? question[`${f}En`] : ''))
       : (question[`${f}En`] || (isEnglishOnlyText(question[f]) ? question[f] : '')),
   );
-  const sectionsList = Array.isArray(question.sections) ? question.sections : [];
-  const srcSections: string[] = sectionsList.map((sec: any) =>
-    from === 'ar'
-      ? String(sec?.content || sec?.text || '')
-      : String(sec?.contentEn || sec?.textEn || (isEnglishOnlyText(sec?.content || sec?.text) ? (sec?.content || sec?.text) : '')),
-  );
+  const srcSections: string[] = sectionsList.map((sec: any) => {
+    const arS = String(sec?.content || sec?.text || '');
+    const enS = String(sec?.contentEn || sec?.textEn || '');
+    return from === 'ar'
+      ? (arS || (hasArabicLetters(enS) ? enS : ''))
+      : (enS || (isEnglishOnlyText(arS) ? arS : ''));
+  });
 
   const baseTexts = [srcText, ...srcExtras, ...srcSections];
   const hasAnyBaseSource = baseTexts.some((t) => cleanVisibleText(t).length > 0);
   const srcOpts = from === 'ar'
-    ? question.options
-    : (question.optionsEn !== undefined && question.optionsEn !== null && !(Array.isArray(question.optionsEn) && question.optionsEn.length === 0)
-      ? question.optionsEn
-      : question.options);
+    ? (!isEmptyOptionsValue(question.options) ? question.options : question.optionsEn)
+    : (!isEmptyOptionsValue(question.optionsEn) ? question.optionsEn : question.options);
   const srcAns = from === 'ar'
-    ? question.correctAnswer
-    : (question.correctAnswerEn !== undefined && question.correctAnswerEn !== null && question.correctAnswerEn !== ''
-      ? question.correctAnswerEn
-      : question.correctAnswer);
+    ? (question.correctAnswer !== undefined && question.correctAnswer !== null && question.correctAnswer !== '' ? question.correctAnswer : question.correctAnswerEn)
+    : (question.correctAnswerEn !== undefined && question.correctAnswerEn !== null && question.correctAnswerEn !== '' ? question.correctAnswerEn : question.correctAnswer);
   const srcMulti = from === 'ar'
-    ? question.correctAnswers
+    ? (Array.isArray(question.correctAnswers) && question.correctAnswers.length > 0 ? question.correctAnswers : question.correctAnswersEn)
     : (Array.isArray(question.correctAnswersEn) && question.correctAnswersEn.length > 0 ? question.correctAnswersEn : question.correctAnswers);
-  const hasOptionsSource = question.type !== 'TEXT' && cleanVisibleText(typeof srcOpts === 'string' ? srcOpts : JSON.stringify(srcOpts ?? '')).length > 0;
+  const skipOptsTranslation =
+    question.type === 'TEXT'
+    || (to === 'ar' && optionsHaveArabicText(question.options))
+    || (to === 'en' && !optionsNeedTranslationToEnglish(question));
+  const hasOptionsSource = !skipOptsTranslation && extractOptionTextValues(srcOpts).some((v) => cleanVisibleText(v).length > 0);
 
   if (!hasAnyBaseSource && !hasOptionsSource) {
     return { updated: question, targetLang: to, changed: false, hasTranslatableSource: false };
@@ -612,9 +810,9 @@ export async function translateSingleQuestionItem(
 
   const [baseTranslations, optsResult, metaPatch] = await Promise.all([
     hasAnyBaseSource ? translateBatch(baseTexts, from, to) : Promise.resolve(baseTexts),
-    question.type !== 'TEXT'
+    !skipOptsTranslation
       ? translateOptionsAndAnswersSingle(srcOpts, srcAns, srcMulti, from, to, String(question.type || question.label || ''))
-      : Promise.resolve({ options: question.options, correctAnswer: question.correctAnswer, correctAnswers: question.correctAnswers, changed: false }),
+      : Promise.resolve({ options: to === 'en' ? question.optionsEn : question.options, correctAnswer: to === 'en' ? question.correctAnswerEn : question.correctAnswer, correctAnswers: to === 'en' ? question.correctAnswersEn : question.correctAnswers, changed: false }),
     translateMetadataFields(question, to).catch(() => ({} as Record<string, string>)),
   ]);
 
@@ -630,14 +828,21 @@ export async function translateSingleQuestionItem(
 
   const updated: any = { ...question, ...metaPatch };
   if (to === 'en') {
+    if (!hasArabicLetters(updated.text || '') && srcText && hasArabicLetters(srcText)) updated.text = srcText;
     if (trText) updated.textEn = trText;
-    extraFields.forEach((f, i) => { if (trExtras[i]) updated[`${f}En`] = trExtras[i]; });
-    updated.optionsEn = optsResult.options;
-    if (optsResult.correctAnswer !== undefined) updated.correctAnswerEn = optsResult.correctAnswer;
-    if (optsResult.correctAnswers !== undefined) updated.correctAnswersEn = optsResult.correctAnswers;
+    extraFields.forEach((f, i) => {
+      if (!hasArabicLetters(updated[f] || '') && srcExtras[i] && hasArabicLetters(srcExtras[i])) updated[f] = srcExtras[i];
+      if (trExtras[i]) updated[`${f}En`] = trExtras[i];
+    });
+    if (!skipOptsTranslation) {
+      updated.optionsEn = optsResult.options;
+      if (optsResult.correctAnswer !== undefined) updated.correctAnswerEn = optsResult.correctAnswer;
+      if (optsResult.correctAnswers !== undefined) updated.correctAnswersEn = optsResult.correctAnswers;
+    }
     if (sectionsList.length > 0) {
       updated.sections = sectionsList.map((sec: any, i: number) => ({
         ...sec,
+        content: (!hasArabicLetters(sec.content || sec.text || '') && srcSections[i] && hasArabicLetters(srcSections[i])) ? srcSections[i] : (sec.content ?? sec.text ?? ''),
         contentEn: trSections[i] || sec.contentEn || sec.content || '',
       }));
     } else if (trExtras[0]) {
@@ -651,19 +856,21 @@ export async function translateSingleQuestionItem(
     if (trText) updated.text = trText;
     extraFields.forEach((f, i) => { if (trExtras[i]) updated[f] = trExtras[i]; });
 
-    if (!updated.optionsEn || (Array.isArray(updated.optionsEn) && updated.optionsEn.length === 0)) {
-      updated.optionsEn = srcOpts;
-    }
-    if ((updated.correctAnswerEn === undefined || updated.correctAnswerEn === null || updated.correctAnswerEn === '') && srcAns !== undefined) {
-      updated.correctAnswerEn = srcAns;
-    }
-    if ((!updated.correctAnswersEn || updated.correctAnswersEn.length === 0) && Array.isArray(srcMulti) && srcMulti.length > 0) {
-      updated.correctAnswersEn = srcMulti;
-    }
+    if (!skipOptsTranslation) {
+      if (!updated.optionsEn || (Array.isArray(updated.optionsEn) && updated.optionsEn.length === 0)) {
+        updated.optionsEn = srcOpts;
+      }
+      if ((updated.correctAnswerEn === undefined || updated.correctAnswerEn === null || updated.correctAnswerEn === '') && srcAns !== undefined) {
+        updated.correctAnswerEn = srcAns;
+      }
+      if ((!updated.correctAnswersEn || updated.correctAnswersEn.length === 0) && Array.isArray(srcMulti) && srcMulti.length > 0) {
+        updated.correctAnswersEn = srcMulti;
+      }
 
-    updated.options = optsResult.options;
-    if (optsResult.correctAnswer !== undefined) updated.correctAnswer = optsResult.correctAnswer;
-    if (optsResult.correctAnswers !== undefined) updated.correctAnswers = optsResult.correctAnswers;
+      updated.options = optsResult.options;
+      if (optsResult.correctAnswer !== undefined) updated.correctAnswer = optsResult.correctAnswer;
+      if (optsResult.correctAnswers !== undefined) updated.correctAnswers = optsResult.correctAnswers;
+    }
 
     if (sectionsList.length > 0) {
       updated.sections = sectionsList.map((sec: any, i: number) => ({
@@ -690,21 +897,41 @@ export async function translateSingleActivityItem(
     && !hasArabicLetters(activity.questionText || '')
     && !hasArabicLetters(activity.title || '')
     && (isEnglishOnlyText(activity.questionText) || isEnglishOnlyText(activity.questionTextEn) || isEnglishOnlyText(activity.title) || isEnglishOnlyText(activity.titleEn));
+  const isActuallyArabicInEnTab =
+    activeLang === 'en'
+    && (
+      hasArabicLetters(activity.questionTextEn || '')
+      || hasArabicLetters(activity.titleEn || '')
+      || (
+        !LATIN_LETTER_RE.test(cleanVisibleText(activity.questionTextEn || ''))
+        && !LATIN_LETTER_RE.test(cleanVisibleText(activity.titleEn || ''))
+        && !['explanation', 'hint', 'tip', 'keyInsight'].some((f) => LATIN_LETTER_RE.test(cleanVisibleText(activity[`${f}En`])))
+        && !optionsHaveEnglishText(activity.optionsEn)
+        && (hasArabicLetters(activity.questionText || '') || hasArabicLetters(activity.title || '') || optionsHaveArabicText(activity.options))
+      )
+    );
 
-  const from: 'ar' | 'en' = isActuallyEnglishInArTab ? 'en' : activeLang;
+  const from: 'ar' | 'en' = isActuallyEnglishInArTab ? 'en' : (isActuallyArabicInEnTab ? 'ar' : activeLang);
   const to: 'ar' | 'en' = from === 'ar' ? 'en' : 'ar';
 
   const textFields = ['title', 'questionText', 'explanation', 'hint', 'tip', 'keyInsight'] as const;
   const srcTexts = textFields.map((f) =>
     from === 'ar'
-      ? (activity[f] || '')
+      ? (activity[f] || (hasArabicLetters(activity[`${f}En`]) ? activity[`${f}En`] : ''))
       : (activity[`${f}En`] || (isEnglishOnlyText(activity[f]) ? activity[f] : '')),
   );
 
   const hasBaseSource = srcTexts.some((t) => cleanVisibleText(t).length > 0);
-  const srcOpts = from === 'ar' ? activity.options : (activity.optionsEn ?? activity.options);
-  const srcAns = from === 'ar' ? activity.correctAnswer : (activity.correctAnswerEn ?? activity.correctAnswer);
-  const hasOptsSource = cleanVisibleText(typeof srcOpts === 'string' ? srcOpts : JSON.stringify(srcOpts ?? '')).length > 0;
+  const srcOpts = from === 'ar'
+    ? (!isEmptyOptionsValue(activity.options) ? activity.options : activity.optionsEn)
+    : (!isEmptyOptionsValue(activity.optionsEn) ? activity.optionsEn : activity.options);
+  const srcAns = from === 'ar'
+    ? (activity.correctAnswer !== undefined && activity.correctAnswer !== null && activity.correctAnswer !== '' ? activity.correctAnswer : activity.correctAnswerEn)
+    : (activity.correctAnswerEn !== undefined && activity.correctAnswerEn !== null && activity.correctAnswerEn !== '' ? activity.correctAnswerEn : activity.correctAnswer);
+  const skipOptsTranslation =
+    (to === 'ar' && optionsHaveArabicText(activity.options))
+    || (to === 'en' && !optionsNeedTranslationToEnglish(activity));
+  const hasOptsSource = !skipOptsTranslation && extractOptionTextValues(srcOpts).some((v) => cleanVisibleText(v).length > 0);
 
   if (!hasBaseSource && !hasOptsSource) {
     return { updated: activity, targetLang: to, changed: false, hasTranslatableSource: false };
@@ -712,7 +939,9 @@ export async function translateSingleActivityItem(
 
   const [trTexts, optsResult, metaPatch] = await Promise.all([
     hasBaseSource ? translateBatch(srcTexts, from, to) : Promise.resolve(srcTexts),
-    translateOptionsAndAnswersSingle(srcOpts, srcAns, undefined, from, to, String(activity.type || '')),
+    !skipOptsTranslation
+      ? translateOptionsAndAnswersSingle(srcOpts, srcAns, undefined, from, to, String(activity.type || ''))
+      : Promise.resolve({ options: to === 'en' ? activity.optionsEn : activity.options, correctAnswer: to === 'en' ? activity.correctAnswerEn : activity.correctAnswer, changed: false }),
     translateMetadataFields(activity, to, ['standard', 'indicator', 'learningOutcome', 'skill']).catch(() => ({} as Record<string, string>)),
   ]);
 
@@ -725,24 +954,33 @@ export async function translateSingleActivityItem(
 
   const updated: any = { ...activity, ...metaPatch };
   if (to === 'en') {
-    textFields.forEach((f, i) => { if (rescued[i]) updated[`${f}En`] = rescued[i]; });
-    updated.optionsEn = typeof srcOpts === 'string' ? String(optsResult.options) : JSON.stringify(optsResult.options ?? {});
-    if (optsResult.correctAnswer !== undefined) {
-      updated.correctAnswerEn = typeof optsResult.correctAnswer === 'string' ? optsResult.correctAnswer : JSON.stringify(optsResult.correctAnswer);
+    textFields.forEach((f, i) => {
+      if (!hasArabicLetters(updated[f] || '') && srcTexts[i] && hasArabicLetters(srcTexts[i])) updated[f] = srcTexts[i];
+      if (rescued[i]) updated[`${f}En`] = rescued[i];
+    });
+    if (!skipOptsTranslation) {
+      updated.optionsEn = typeof srcOpts === 'string'
+        ? (typeof optsResult.options === 'string' ? optsResult.options : JSON.stringify(optsResult.options ?? {}))
+        : (typeof optsResult.options === 'string' ? optsResult.options : JSON.stringify(optsResult.options ?? {}));
+      if (optsResult.correctAnswer !== undefined) {
+        updated.correctAnswerEn = typeof optsResult.correctAnswer === 'string' ? optsResult.correctAnswer : JSON.stringify(optsResult.correctAnswer);
+      }
     }
   } else {
     textFields.forEach((f, i) => {
       if (!updated[`${f}En`] && srcTexts[i]) updated[`${f}En`] = srcTexts[i];
       if (rescued[i]) updated[f] = rescued[i];
     });
-    if (!updated.optionsEn && srcOpts !== undefined) {
-      updated.optionsEn = typeof srcOpts === 'string' ? srcOpts : JSON.stringify(srcOpts);
+    if (!skipOptsTranslation) {
+      if (!updated.optionsEn && srcOpts !== undefined) {
+        updated.optionsEn = typeof srcOpts === 'string' ? srcOpts : JSON.stringify(srcOpts);
+      }
+      if ((updated.correctAnswerEn === undefined || updated.correctAnswerEn === null || updated.correctAnswerEn === '') && srcAns !== undefined) {
+        updated.correctAnswerEn = typeof srcAns === 'string' ? srcAns : JSON.stringify(srcAns);
+      }
+      updated.options = optsResult.options;
+      if (optsResult.correctAnswer !== undefined) updated.correctAnswer = optsResult.correctAnswer;
     }
-    if ((updated.correctAnswerEn === undefined || updated.correctAnswerEn === null || updated.correctAnswerEn === '') && srcAns !== undefined) {
-      updated.correctAnswerEn = typeof srcAns === 'string' ? srcAns : JSON.stringify(srcAns);
-    }
-    updated.options = optsResult.options;
-    if (optsResult.correctAnswer !== undefined) updated.correctAnswer = optsResult.correctAnswer;
   }
 
   return { updated, targetLang: to, changed: anyChanged, hasTranslatableSource: true };
@@ -768,6 +1006,10 @@ function needsMissingArabicFill(arVal: unknown, enVal: unknown, mode: 'content' 
   return false;
 }
 
+function needsMissingEnglishFill(arVal: unknown, enVal: unknown, mode: 'content' | 'metadata' = 'content'): boolean {
+  return hasTextNeedToEnglish(arVal, enVal, mode);
+}
+
 function normalizeOptsForCompare(opts: unknown): string[] {
   const { parsed } = tryParseJson(opts);
   if (Array.isArray(parsed)) {
@@ -776,20 +1018,198 @@ function normalizeOptsForCompare(opts: unknown): string[] {
   return [];
 }
 
-function isTranslatedValueAcceptable(arCandidate: unknown, enVal: unknown, isTrueFalse = false): boolean {
-  const str = String(arCandidate ?? '');
-  if (!cleanVisibleText(str)) return false;
-  if (hasArabicLetters(str)) return true;
-  if (isTrueFalse && /^(true|false|صحيح|خطأ)$/i.test(cleanVisibleText(str))) return true;
-  const enClean = cleanVisibleText(String(enVal ?? ''));
-  return Boolean(enClean && cleanVisibleText(str).toLowerCase() !== enClean.toLowerCase() && !isEnglishOnlyText(str));
+function isTranslatedValueAcceptable(candidate: unknown, sourceVal: unknown, targetLang: 'ar' | 'en' = 'ar', isTrueFalse = false): boolean {
+  const str = String(candidate ?? '');
+  const clean = cleanVisibleText(str);
+  if (!clean) return false;
+  if (targetLang === 'ar') {
+    if (hasArabicLetters(str)) return true;
+    if (isTrueFalse && /^(true|false|صحيح|خطأ)$/i.test(clean)) return true;
+    const srcClean = cleanVisibleText(String(sourceVal ?? ''));
+    return Boolean(srcClean && clean.toLowerCase() !== srcClean.toLowerCase() && !isEnglishOnlyText(str));
+  }
+  if (LATIN_LETTER_RE.test(clean) && !hasArabicLetters(str)) return true;
+  if (isTrueFalse && /^(true|false)$/i.test(clean)) return true;
+  const srcClean = cleanVisibleText(String(sourceVal ?? ''));
+  return Boolean(srcClean && clean.toLowerCase() !== srcClean.toLowerCase() && !hasArabicLetters(str));
 }
 
-export function questionNeedsTabAutoTranslate(q: any): boolean {
+function getFieldForLang(item: any, field: string, targetLang: 'ar' | 'en'): any {
+  return targetLang === 'ar' ? item?.[field] : item?.[`${field}En`];
+}
+
+function needsFieldFill(arVal: unknown, enVal: unknown, targetLang: 'ar' | 'en', mode: 'content' | 'metadata' = 'content'): boolean {
+  return targetLang === 'ar'
+    ? needsMissingArabicFill(arVal, enVal, mode)
+    : needsMissingEnglishFill(arVal, enVal, mode);
+}
+
+function copyLocalizedFieldIfSafe(
+  current: any,
+  snapshot: any,
+  translated: any,
+  next: any,
+  field: string,
+  targetLang: 'ar' | 'en',
+  mode: 'content' | 'metadata' = 'content',
+): void {
+  const enField = `${field}En`;
+  const targetField = targetLang === 'ar' ? field : enField;
+  const sourceField = targetLang === 'ar' ? enField : field;
+  const sourceSnap = snapshot[sourceField] || snapshot[targetField];
+
+  if (targetLang === 'ar') {
+    if ((current[enField] === undefined || current[enField] === null || current[enField] === '') && translated[enField]) {
+      next[enField] = translated[enField];
+    }
+  } else {
+    if ((!current[field] || !hasArabicLetters(current[field])) && translated[field] && hasArabicLetters(translated[field])) {
+      next[field] = translated[field];
+    }
+  }
+
+  if (
+    current[targetField] === snapshot[targetField]
+    && needsFieldFill(snapshot[field], snapshot[enField], targetLang, mode)
+    && isTranslatedValueAcceptable(translated[targetField], sourceSnap, targetLang, false)
+  ) {
+    next[targetField] = translated[targetField];
+  }
+}
+
+function syncLocalizedSections(
+  current: any,
+  snapshot: any,
+  translated: any,
+  targetLang: 'ar' | 'en',
+): any[] | undefined {
+  if (!Array.isArray(current.sections) || !Array.isArray(snapshot.sections) || !Array.isArray(translated.sections)) {
+    return current.sections;
+  }
+  return current.sections.map((curSec: any, idx: number) => {
+    const snapSec = snapshot.sections[idx];
+    const trSec = translated.sections[idx];
+    if (!snapSec || !trSec) return curSec;
+
+    const updatedSec = { ...curSec };
+    if (targetLang === 'ar') {
+      const curContent = curSec?.content ?? curSec?.text ?? '';
+      const snapContent = snapSec?.content ?? snapSec?.text ?? '';
+      const enSnapContent = snapSec?.contentEn ?? snapSec?.textEn ?? snapContent;
+      const trContent = trSec?.content ?? trSec?.text ?? '';
+      if (!updatedSec.contentEn && trSec.contentEn) updatedSec.contentEn = trSec.contentEn;
+      if (
+        curContent === snapContent
+        && needsMissingArabicFill(snapContent, enSnapContent)
+        && isTranslatedValueAcceptable(trContent, enSnapContent, 'ar', false)
+      ) {
+        updatedSec.content = trContent;
+        if ('text' in updatedSec) updatedSec.text = trContent;
+      }
+      return updatedSec;
+    }
+
+    const curEn = curSec?.contentEn ?? curSec?.textEn ?? '';
+    const snapAr = snapSec?.content ?? snapSec?.text ?? '';
+    const snapEn = snapSec?.contentEn ?? snapSec?.textEn ?? '';
+    const trEn = trSec?.contentEn ?? trSec?.textEn ?? '';
+    if ((!updatedSec.content || !hasArabicLetters(updatedSec.content)) && trSec.content && hasArabicLetters(trSec.content)) {
+      updatedSec.content = trSec.content;
+      if ('text' in updatedSec) updatedSec.text = trSec.content;
+    }
+    if (
+      curEn === snapEn
+      && needsMissingEnglishFill(snapAr, snapEn)
+      && isTranslatedValueAcceptable(trEn, snapAr || snapEn, 'en', false)
+    ) {
+      updatedSec.contentEn = trEn;
+      if ('textEn' in updatedSec) updatedSec.textEn = trEn;
+    }
+    return updatedSec;
+  });
+}
+
+function syncLocalizedOptionsForPatch(
+  current: any,
+  snapshot: any,
+  translated: any,
+  next: any,
+  targetLang: 'ar' | 'en',
+  isTrueFalse: boolean,
+): void {
+  if (targetLang === 'ar') {
+    if ((!current.optionsEn || (Array.isArray(current.optionsEn) && current.optionsEn.length === 0)) && translated.optionsEn) {
+      next.optionsEn = translated.optionsEn;
+    }
+    if ((current.correctAnswerEn === undefined || current.correctAnswerEn === null || current.correctAnswerEn === '') && translated.correctAnswerEn !== undefined) {
+      next.correctAnswerEn = translated.correctAnswerEn;
+    }
+    if ((!current.correctAnswersEn || current.correctAnswersEn.length === 0) && Array.isArray(translated.correctAnswersEn) && translated.correctAnswersEn.length > 0) {
+      next.correctAnswersEn = translated.correctAnswersEn;
+    }
+    if (JSON.stringify(current.options) !== JSON.stringify(snapshot.options)) return;
+
+    const snapOptsArr = normalizeOptsForCompare(snapshot.options);
+    const snapEnOptsArr = normalizeOptsForCompare(snapshot.optionsEn);
+    const trOptsArr = normalizeOptsForCompare(translated.options);
+    const hasUntranslated =
+      snapOptsArr.length > 0 || snapEnOptsArr.length > 0
+        ? (snapOptsArr.some((o, i) => needsMissingArabicFill(o, snapEnOptsArr[i] ?? o)) || (snapOptsArr.length === 0 && snapEnOptsArr.length > 0))
+        : optionsNeedTranslationToArabic(snapshot);
+    const trAcceptable = isTrueFalse
+      ? trOptsArr.some((o) => o === 'صحيح' || o === 'خطأ')
+      : (trOptsArr.length > 0
+        ? trOptsArr.some((o, i) => isTranslatedValueAcceptable(o, snapEnOptsArr[i] ?? snapOptsArr[i], 'ar', false))
+        : optionsHaveArabicText(translated.options));
+
+    if (hasUntranslated && trAcceptable) {
+      next.options = translated.options;
+      if (current.correctAnswer === snapshot.correctAnswer && translated.correctAnswer !== undefined) {
+        if (isTrueFalse || hasArabicLetters(String(translated.correctAnswer ?? '')) || !hasArabicLetters(String(snapshot.correctAnswer ?? ''))) {
+          next.correctAnswer = translated.correctAnswer;
+        }
+      }
+      if (JSON.stringify(current.correctAnswers) === JSON.stringify(snapshot.correctAnswers) && Array.isArray(translated.correctAnswers)) {
+        next.correctAnswers = translated.correctAnswers;
+      }
+    }
+    return;
+  }
+
+  if (JSON.stringify(current.optionsEn ?? null) !== JSON.stringify(snapshot.optionsEn ?? null)) return;
+  if (!optionsNeedTranslationToEnglish(snapshot)) return;
+  const trOptsArr = normalizeOptsForCompare(translated.optionsEn);
+  const snapOptsArr = normalizeOptsForCompare(snapshot.options);
+  const trAcceptable = isTrueFalse
+    ? trOptsArr.some((o) => /^(true|false)$/i.test(cleanVisibleText(o)))
+    : (trOptsArr.length > 0
+      ? trOptsArr.some((o, i) => isTranslatedValueAcceptable(o, snapOptsArr[i] ?? '', 'en', false))
+      : optionsHaveEnglishText(translated.optionsEn));
+  if (trAcceptable) {
+    next.optionsEn = translated.optionsEn;
+    if (
+      (current.correctAnswerEn ?? '') === (snapshot.correctAnswerEn ?? '')
+      && translated.correctAnswerEn !== undefined
+    ) {
+      next.correctAnswerEn = translated.correctAnswerEn;
+    }
+    if (
+      JSON.stringify(current.correctAnswersEn ?? null) === JSON.stringify(snapshot.correctAnswersEn ?? null)
+      && Array.isArray(translated.correctAnswersEn)
+    ) {
+      next.correctAnswersEn = translated.correctAnswersEn;
+    }
+  }
+}
+
+export function questionNeedsTabAutoTranslate(q: any, targetLang: 'ar' | 'en' = 'ar'): boolean {
   if (!q || typeof q !== 'object') return false;
+  if (targetLang === 'en') {
+    return questionNeedsEnglishTranslation(q);
+  }
   if (needsMissingArabicFill(q.text, q.textEn)) return true;
 
-  for (const field of ['explanation', 'tip', 'keyInsight'] as const) {
+  for (const field of ['explanation', 'hint', 'tip', 'keyInsight'] as const) {
     if (needsMissingArabicFill(q[field], q[`${field}En`])) return true;
   }
 
@@ -803,115 +1223,42 @@ export function questionNeedsTabAutoTranslate(q: any): boolean {
 
   const qType = String(q.type || q.label || '').toUpperCase();
   if (qType !== 'TRUE_FALSE' && qType !== 'TEXT') {
-    const arOpts = normalizeOptsForCompare(q.options);
-    const enOpts = normalizeOptsForCompare(q.optionsEn);
-    if (arOpts.length > 0 || enOpts.length > 0) {
-      const maxLen = Math.max(arOpts.length, enOpts.length);
-      for (let i = 0; i < maxLen; i++) {
-        if (needsMissingArabicFill(arOpts[i] ?? '', enOpts[i] ?? '')) return true;
-      }
-    } else {
-      const optsStr = typeof q.options === 'string' ? q.options : JSON.stringify(q.options ?? '');
-      const optsEnStr = typeof q.optionsEn === 'string' ? q.optionsEn : JSON.stringify(q.optionsEn ?? '');
-      if (needsMissingArabicFill(optsStr, optsEnStr)) return true;
-    }
+    if (optionsNeedTranslationToArabic(q)) return true;
   }
 
   return false;
 }
 
-export function mergeSafeArabicQuestionPatch(current: any, snapshot: any, translated: any): any {
+export function mergeSafeTranslatedQuestionPatch(current: any, snapshot: any, translated: any, targetLang: 'ar' | 'en' = 'ar'): any {
   if (!current || !snapshot || !translated) return current;
   const next: any = { ...current };
   const qType = String(current.type || snapshot.type || current.label || '').toUpperCase();
   const isTrueFalse = qType === 'TRUE_FALSE';
 
-  const copyIfSafe = (field: string, enField = `${field}En`, mode: 'content' | 'metadata' = 'content') => {
-    const enSnap = snapshot[enField] || snapshot[field];
-    if ((current[enField] === undefined || current[enField] === null || current[enField] === '') && translated[enField]) {
-      next[enField] = translated[enField];
-    }
-    if (
-      current[field] === snapshot[field]
-      && needsMissingArabicFill(snapshot[field], enSnap, mode)
-      && isTranslatedValueAcceptable(translated[field], enSnap, false)
-    ) {
-      next[field] = translated[field];
-    }
-  };
-
   for (const field of ['text', 'explanation', 'hint', 'tip', 'keyInsight']) {
-    copyIfSafe(field);
+    copyLocalizedFieldIfSafe(current, snapshot, translated, next, field, targetLang);
   }
   for (const mf of ['course', 'section', 'domain', 'standard', 'learningOutcome', 'indicator', 'skill', 'subskill', 'microSkill', 'errorPattern']) {
-    copyIfSafe(mf, `${mf}En`, 'metadata');
+    copyLocalizedFieldIfSafe(current, snapshot, translated, next, mf, targetLang, 'metadata');
   }
 
-  if (Array.isArray(current.sections) && Array.isArray(snapshot.sections) && Array.isArray(translated.sections)) {
-    next.sections = current.sections.map((curSec: any, idx: number) => {
-      const snapSec = snapshot.sections[idx];
-      const trSec = translated.sections[idx];
-      if (!snapSec || !trSec) return curSec;
-      const curContent = curSec?.content ?? curSec?.text ?? '';
-      const snapContent = snapSec?.content ?? snapSec?.text ?? '';
-      const enSnapContent = snapSec?.contentEn ?? snapSec?.textEn ?? snapContent;
-      const trContent = trSec?.content ?? trSec?.text ?? '';
-      const updatedSec = { ...curSec };
-      if (!updatedSec.contentEn && trSec.contentEn) updatedSec.contentEn = trSec.contentEn;
-      if (
-        curContent === snapContent
-        && needsMissingArabicFill(snapContent, enSnapContent)
-        && isTranslatedValueAcceptable(trContent, enSnapContent, false)
-      ) {
-        updatedSec.content = trContent;
-        if ('text' in updatedSec) updatedSec.text = trContent;
-      }
-      return updatedSec;
-    });
-  }
-
-  if ((!current.optionsEn || (Array.isArray(current.optionsEn) && current.optionsEn.length === 0)) && translated.optionsEn) {
-    next.optionsEn = translated.optionsEn;
-  }
-  if ((current.correctAnswerEn === undefined || current.correctAnswerEn === null || current.correctAnswerEn === '') && translated.correctAnswerEn !== undefined) {
-    next.correctAnswerEn = translated.correctAnswerEn;
-  }
-  if ((!current.correctAnswersEn || current.correctAnswersEn.length === 0) && Array.isArray(translated.correctAnswersEn) && translated.correctAnswersEn.length > 0) {
-    next.correctAnswersEn = translated.correctAnswersEn;
-  }
-
-  if (qType !== 'TEXT' && JSON.stringify(current.options) === JSON.stringify(snapshot.options)) {
-    const snapOptsArr = normalizeOptsForCompare(snapshot.options);
-    const snapEnOptsArr = normalizeOptsForCompare(snapshot.optionsEn);
-    const trOptsArr = normalizeOptsForCompare(translated.options);
-    const hasUntranslatedOpts =
-      snapOptsArr.some((o, i) => needsMissingArabicFill(o, snapEnOptsArr[i] ?? o))
-      || (snapOptsArr.length === 0 && snapEnOptsArr.length > 0);
-    const trHasArabicOpts = isTrueFalse
-      ? trOptsArr.some((o) => o === 'صحيح' || o === 'خطأ')
-      : trOptsArr.some((o, i) => isTranslatedValueAcceptable(o, snapEnOptsArr[i] ?? snapOptsArr[i], false));
-
-    if (hasUntranslatedOpts && trHasArabicOpts) {
-      next.options = translated.options;
-      if (current.correctAnswer === snapshot.correctAnswer && translated.correctAnswer !== undefined) {
-        if (isTrueFalse || hasArabicLetters(String(translated.correctAnswer ?? '')) || !hasArabicLetters(String(snapshot.correctAnswer ?? ''))) {
-          next.correctAnswer = translated.correctAnswer;
-        }
-      }
-      if (
-        JSON.stringify(current.correctAnswers) === JSON.stringify(snapshot.correctAnswers)
-        && Array.isArray(translated.correctAnswers)
-      ) {
-        next.correctAnswers = translated.correctAnswers;
-      }
-    }
+  next.sections = syncLocalizedSections(current, snapshot, translated, targetLang);
+  if (qType !== 'TEXT') {
+    syncLocalizedOptionsForPatch(current, snapshot, translated, next, targetLang, isTrueFalse);
   }
 
   return next;
 }
 
-export function slideNeedsTabAutoTranslate(slide: any): boolean {
+export function mergeSafeArabicQuestionPatch(current: any, snapshot: any, translated: any): any {
+  return mergeSafeTranslatedQuestionPatch(current, snapshot, translated, 'ar');
+}
+
+export function slideNeedsTabAutoTranslate(slide: any, targetLang: 'ar' | 'en' = 'ar'): boolean {
   if (!slide || typeof slide !== 'object') return false;
+  if (targetLang === 'en') {
+    return slideNeedsEnglishTranslation(slide);
+  }
   const arBody = slide.content ?? slide.text ?? '';
   const enBody = slide.contentEn ?? slide.textEn ?? '';
   if (needsMissingArabicFill(arBody, enBody)) return true;
@@ -920,7 +1267,7 @@ export function slideNeedsTabAutoTranslate(slide: any): boolean {
   const enTitle = isDefaultSlideTitle(slide.titleEn) ? '' : (slide.titleEn || '');
   if (needsMissingArabicFill(arTitle, enTitle)) return true;
 
-  for (const field of ['explanation', 'tip', 'keyInsight'] as const) {
+  for (const field of ['explanation', 'hint', 'tip', 'keyInsight'] as const) {
     if (needsMissingArabicFill(slide[field], slide[`${field}En`])) return true;
   }
 
@@ -934,130 +1281,146 @@ export function slideNeedsTabAutoTranslate(slide: any): boolean {
 
   const label = String(slide.label || slide.type || '').toUpperCase();
   if (slide.type === 'QUESTION' && label !== 'TRUE_FALSE') {
-    const arOpts = normalizeOptsForCompare(slide.options);
-    const enOpts = normalizeOptsForCompare(slide.optionsEn);
-    if (arOpts.length > 0 || enOpts.length > 0) {
-      const maxLen = Math.max(arOpts.length, enOpts.length);
-      for (let i = 0; i < maxLen; i++) {
-        if (needsMissingArabicFill(arOpts[i] ?? '', enOpts[i] ?? '')) return true;
-      }
-    } else {
-      const optsStr = typeof slide.options === 'string' ? slide.options : JSON.stringify(slide.options ?? '');
-      const optsEnStr = typeof slide.optionsEn === 'string' ? slide.optionsEn : JSON.stringify(slide.optionsEn ?? '');
-      if (needsMissingArabicFill(optsStr, optsEnStr)) return true;
-    }
+    if (optionsNeedTranslationToArabic(slide)) return true;
   }
 
   return false;
 }
 
-export function mergeSafeArabicSlidePatch(current: any, snapshot: any, translated: any): any {
+export function mergeSafeTranslatedSlidePatch(current: any, snapshot: any, translated: any, targetLang: 'ar' | 'en' = 'ar'): any {
   if (!current || !snapshot || !translated) return current;
   const next: any = { ...current };
 
-  const curBody = current.content ?? current.text ?? '';
-  const snapBody = snapshot.content ?? snapshot.text ?? '';
-  const snapEnBody = snapshot.contentEn ?? snapshot.textEn ?? snapBody;
-  const trBody = translated.content ?? translated.text ?? '';
-  if (!current.contentEn && translated.contentEn) next.contentEn = translated.contentEn;
-  if (!current.textEn && translated.textEn) next.textEn = translated.textEn;
+  const curBody = getFieldForLang(current, 'content', targetLang) ?? getFieldForLang(current, 'text', targetLang) ?? '';
+  const snapBodyAr = snapshot.content ?? snapshot.text ?? '';
+  const snapBodyEn = snapshot.contentEn ?? snapshot.textEn ?? '';
+  const snapTargetBody = targetLang === 'ar' ? snapBodyAr : snapBodyEn;
+  const trBody = targetLang === 'ar'
+    ? (translated.content ?? translated.text ?? '')
+    : (translated.contentEn ?? translated.textEn ?? '');
+  if (targetLang === 'ar') {
+    if (!current.contentEn && translated.contentEn) next.contentEn = translated.contentEn;
+    if (!current.textEn && translated.textEn) next.textEn = translated.textEn;
+  } else {
+    if ((!current.content || !hasArabicLetters(current.content)) && translated.content && hasArabicLetters(translated.content)) {
+      next.content = translated.content;
+      next.text = translated.text ?? translated.content;
+    }
+  }
   if (
-    curBody === snapBody
-    && needsMissingArabicFill(snapBody, snapEnBody)
-    && isTranslatedValueAcceptable(trBody, snapEnBody, false)
+    curBody === snapTargetBody
+    && needsFieldFill(snapBodyAr, snapBodyEn, targetLang)
+    && isTranslatedValueAcceptable(trBody, targetLang === 'ar' ? (snapBodyEn || snapBodyAr) : (snapBodyAr || snapBodyEn), targetLang, false)
   ) {
-    next.content = trBody;
-    next.text = trBody;
+    if (targetLang === 'ar') {
+      next.content = trBody;
+      next.text = trBody;
+    } else {
+      next.contentEn = trBody;
+      next.textEn = trBody;
+    }
   }
 
-  const curTitle = current.title ?? '';
-  const snapTitle = snapshot.title ?? '';
-  const snapArTitleEff = isDefaultSlideTitle(snapTitle) ? '' : snapTitle;
-  const snapEnTitle = isDefaultSlideTitle(snapshot.titleEn) ? '' : (snapshot.titleEn || snapArTitleEff);
-  if (!current.titleEn && translated.titleEn) next.titleEn = translated.titleEn;
-  if (
-    curTitle === snapTitle
-    && needsMissingArabicFill(snapArTitleEff, snapEnTitle)
-    && isTranslatedValueAcceptable(translated.title, snapEnTitle, false)
-  ) {
+  const curTitle = (targetLang === 'ar' ? current.title : current.titleEn) ?? '';
+  const snapTitleRaw = (targetLang === 'ar' ? snapshot.title : snapshot.titleEn) ?? '';
+  const snapArTitleEff = isDefaultSlideTitle(snapshot.title) ? '' : (snapshot.title ?? '');
+  const snapEnTitleEff = isDefaultSlideTitle(snapshot.titleEn) ? '' : (snapshot.titleEn ?? '');
+  const trTitleVal = targetLang === 'ar' ? translated.title : translated.titleEn;
+  if (targetLang === 'ar') {
+    if (!current.titleEn && translated.titleEn) next.titleEn = translated.titleEn;
+  } else if ((!current.title || !hasArabicLetters(current.title)) && translated.title && hasArabicLetters(translated.title)) {
     next.title = translated.title;
+  }
+  if (
+    curTitle === snapTitleRaw
+    && needsFieldFill(snapArTitleEff, snapEnTitleEff, targetLang)
+    && isTranslatedValueAcceptable(trTitleVal, targetLang === 'ar' ? (snapEnTitleEff || snapArTitleEff) : (snapArTitleEff || snapEnTitleEff), targetLang, false)
+  ) {
+    if (targetLang === 'ar') next.title = trTitleVal;
+    else next.titleEn = trTitleVal;
   }
 
   for (const field of ['explanation', 'hint', 'tip', 'keyInsight']) {
-    const enField = `${field}En`;
-    const enSnap = snapshot[enField] || snapshot[field];
-    if (!current[enField] && translated[enField]) next[enField] = translated[enField];
-    if (
-      current[field] === snapshot[field]
-      && needsMissingArabicFill(snapshot[field], enSnap)
-      && isTranslatedValueAcceptable(translated[field], enSnap, false)
-    ) {
-      next[field] = translated[field];
-    }
+    copyLocalizedFieldIfSafe(current, snapshot, translated, next, field, targetLang);
   }
-
   for (const mf of ['domain', 'standard', 'learningOutcome', 'indicator', 'skill']) {
-    const enField = `${mf}En`;
-    const enSnap = snapshot[enField] || snapshot[mf];
-    if (!current[enField] && translated[enField]) next[enField] = translated[enField];
-    if (
-      current[mf] === snapshot[mf]
-      && needsMissingArabicFill(snapshot[mf], enSnap, 'metadata')
-      && isTranslatedValueAcceptable(translated[mf], enSnap, false)
-    ) {
-      next[mf] = translated[mf];
-    }
+    copyLocalizedFieldIfSafe(current, snapshot, translated, next, mf, targetLang, 'metadata');
   }
 
-  if (Array.isArray(current.sections) && Array.isArray(snapshot.sections) && Array.isArray(translated.sections)) {
-    next.sections = current.sections.map((curSec: any, idx: number) => {
-      const snapSec = snapshot.sections[idx];
-      const trSec = translated.sections[idx];
-      if (!snapSec || !trSec) return curSec;
-      const curContent = curSec?.content ?? curSec?.text ?? '';
-      const snapContent = snapSec?.content ?? snapSec?.text ?? '';
-      const enSnapContent = snapSec?.contentEn ?? snapSec?.textEn ?? snapContent;
-      const trContent = trSec?.content ?? trSec?.text ?? '';
-      const updatedSec = { ...curSec };
-      if (!updatedSec.contentEn && trSec.contentEn) updatedSec.contentEn = trSec.contentEn;
-      if (
-        curContent === snapContent
-        && needsMissingArabicFill(snapContent, enSnapContent)
-        && isTranslatedValueAcceptable(trContent, enSnapContent, false)
-      ) {
-        updatedSec.content = trContent;
-        if ('text' in updatedSec) updatedSec.text = trContent;
-      }
-      return updatedSec;
-    });
-  }
+  next.sections = syncLocalizedSections(current, snapshot, translated, targetLang);
 
-  if (current.type === 'QUESTION' && JSON.stringify(current.options) === JSON.stringify(snapshot.options)) {
+  if (current.type === 'QUESTION') {
     const isTrueFalse = String(current.label || current.type || '').toUpperCase() === 'TRUE_FALSE';
-    if (!current.optionsEn && translated.optionsEn) next.optionsEn = translated.optionsEn;
-    if (!current.correctAnswerEn && translated.correctAnswerEn !== undefined) next.correctAnswerEn = translated.correctAnswerEn;
-    if (!current.correctAnswersEn && Array.isArray(translated.correctAnswersEn)) next.correctAnswersEn = translated.correctAnswersEn;
-
-    const snapOptsArr = normalizeOptsForCompare(snapshot.options);
-    const snapEnOptsArr = normalizeOptsForCompare(snapshot.optionsEn);
-    const trOptsArr = normalizeOptsForCompare(translated.options);
-    const hasUntranslatedOpts =
-      snapOptsArr.some((o, i) => needsMissingArabicFill(o, snapEnOptsArr[i] ?? o))
-      || (snapOptsArr.length === 0 && snapEnOptsArr.length > 0);
-    const trHasArabicOpts = isTrueFalse
-      ? trOptsArr.some((o) => o === 'صحيح' || o === 'خطأ')
-      : trOptsArr.some((o, i) => isTranslatedValueAcceptable(o, snapEnOptsArr[i] ?? snapOptsArr[i], false));
-
-    if (hasUntranslatedOpts && trHasArabicOpts) {
-      next.options = translated.options;
-      if (current.correctAnswer === snapshot.correctAnswer && translated.correctAnswer !== undefined) {
-        next.correctAnswer = translated.correctAnswer;
-      }
-      if (JSON.stringify(current.correctAnswers) === JSON.stringify(snapshot.correctAnswers) && Array.isArray(translated.correctAnswers)) {
-        next.correctAnswers = translated.correctAnswers;
-      }
-    }
+    syncLocalizedOptionsForPatch(current, snapshot, translated, next, targetLang, isTrueFalse);
   }
 
   return next;
+}
+
+export function mergeSafeArabicSlidePatch(current: any, snapshot: any, translated: any): any {
+  return mergeSafeTranslatedSlidePatch(current, snapshot, translated, 'ar');
+}
+
+export function activityNeedsTabAutoTranslate(activity: any, targetLang: 'ar' | 'en' = 'ar'): boolean {
+  return targetLang === 'ar'
+    ? activityNeedsArabicTranslation(activity)
+    : activityNeedsEnglishTranslation(activity);
+}
+
+export function mergeSafeTranslatedActivityPatch(current: any, snapshot: any, translated: any, targetLang: 'ar' | 'en' = 'ar'): any {
+  if (!current || !snapshot || !translated) return current;
+  const next: any = { ...current };
+
+  for (const field of ['title', 'questionText', 'explanation', 'hint', 'tip', 'keyInsight']) {
+    copyLocalizedFieldIfSafe(current, snapshot, translated, next, field, targetLang);
+  }
+  for (const mf of ['standard', 'indicator', 'learningOutcome', 'skill']) {
+    copyLocalizedFieldIfSafe(current, snapshot, translated, next, mf, targetLang, 'metadata');
+  }
+  const isTrueFalse = String(current.type || snapshot.type || '').toUpperCase() === 'TRUE_FALSE';
+  syncLocalizedOptionsForPatch(current, snapshot, translated, next, targetLang, isTrueFalse);
+
+  return next;
+}
+
+export async function autoTranslateQuestionForSave<T extends Record<string, any>>(question: T): Promise<T> {
+  if (!question || typeof question !== 'object' || !questionNeedsAutoTranslation(question)) {
+    return question;
+  }
+  let working: any = { ...question };
+  if (questionNeedsArabicTranslation(working)) {
+    const snap = working;
+    const res = await translateSingleQuestionItem(snap, 'en');
+    working = mergeSafeTranslatedQuestionPatch(snap, snap, res.updated, 'ar');
+    if ((!Array.isArray(working.sections) || working.sections.length === 0) && Array.isArray(res.updated?.sections) && res.updated.sections.length > 0) {
+      working.sections = res.updated.sections;
+    }
+  }
+  if (questionNeedsEnglishTranslation(working)) {
+    const snap = working;
+    const res = await translateSingleQuestionItem(snap, 'ar');
+    working = mergeSafeTranslatedQuestionPatch(snap, snap, res.updated, 'en');
+    if ((!Array.isArray(working.sections) || working.sections.length === 0) && Array.isArray(res.updated?.sections) && res.updated.sections.length > 0) {
+      working.sections = res.updated.sections;
+    }
+  }
+  return working as T;
+}
+
+export async function autoTranslateActivityForSave<T extends Record<string, any>>(activity: T): Promise<T> {
+  if (!activity || typeof activity !== 'object' || !activityNeedsAutoTranslation(activity)) {
+    return activity;
+  }
+  let working: any = { ...activity };
+  if (activityNeedsArabicTranslation(working)) {
+    const snap = working;
+    const res = await translateSingleActivityItem(snap, 'en');
+    working = mergeSafeTranslatedActivityPatch(snap, snap, res.updated, 'ar');
+  }
+  if (activityNeedsEnglishTranslation(working)) {
+    const snap = working;
+    const res = await translateSingleActivityItem(snap, 'ar');
+    working = mergeSafeTranslatedActivityPatch(snap, snap, res.updated, 'en');
+  }
+  return working as T;
 }

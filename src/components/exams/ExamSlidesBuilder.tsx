@@ -15,7 +15,7 @@ import { useNotification } from '@/context/NotificationContext';
 import { syncRichTextFormatting } from '@/lib/bilingualRichText';
 import { getAutoTranslateEnabled } from '@/lib/autoTranslatePreference';
 import { detectSlideLanguage, hasArabicLetters, isDefaultSlideTitle, isEnglishOnlyText } from '@/lib/slideLanguage';
-import { mergeSafeArabicSlidePatch, slideNeedsTabAutoTranslate, translateSingleSlideItem } from '@/lib/manualAutoTranslate';
+import { mergeSafeTranslatedSlidePatch, slideNeedsTabAutoTranslate, translateSingleSlideItem } from '@/lib/manualAutoTranslate';
 import { normalizeAnswerGlobal } from '@/components/LessonSubComponents';
 
 export const ExamSlidesBuilder = (props: any) => {
@@ -88,16 +88,16 @@ export const ExamSlidesBuilder = (props: any) => {
       const result = await translateSingleSlideItem(block, fromLang);
       if (fromTabSwitch) {
         if (!result.hasTranslatableSource || !result.changed) return;
-        const previewMerged = mergeSafeArabicSlidePatch(snapshotObj, snapshotObj, result.updated);
+        const previewMerged = mergeSafeTranslatedSlidePatch(snapshotObj, snapshotObj, result.updated, result.targetLang);
         if (JSON.stringify(previewMerged) === JSON.stringify(snapshotObj)) return;
         setCurrentModule((prev: any) => {
           const nextList = [...(prev[source] || [])];
           const targetIndex = nextList.findIndex((item: any, idx: number) => (item?.id != null && block?.id != null ? item.id === block.id : idx === sIdx));
           if (targetIndex < 0) return prev;
-          nextList[targetIndex] = mergeSafeArabicSlidePatch(nextList[targetIndex], snapshotObj, result.updated);
+          nextList[targetIndex] = mergeSafeTranslatedSlidePatch(nextList[targetIndex], snapshotObj, result.updated, result.targetLang);
           return { ...prev, [source]: nextList };
         });
-        showToast('تمت الترجمة إلى العربية بنجاح', 'success');
+        showToast(result.targetLang === 'en' ? 'Translated to English successfully' : 'تمت الترجمة إلى العربية بنجاح', 'success');
         return;
       }
 
@@ -137,8 +137,8 @@ export const ExamSlidesBuilder = (props: any) => {
     const idx = curList.findIndex((b: any, i: number) => (b?.id ?? i) === sKey || i === sKey);
     const prevLang = idx >= 0 ? getSlideLang(curList[idx], idx) : null;
     setSlideLanguages((prev) => ({ ...prev, [sKey]: nextLang }));
-    if (prevLang === 'en' && nextLang === 'ar' && autoTranslateEnabled && idx >= 0 && slideNeedsTabAutoTranslate(curList[idx])) {
-      void handleAutoTranslateSlide(idx, 'en', true);
+    if (prevLang && prevLang !== nextLang && autoTranslateEnabled && idx >= 0 && slideNeedsTabAutoTranslate(curList[idx], nextLang)) {
+      void handleAutoTranslateSlide(idx, prevLang, true);
     }
   };
 

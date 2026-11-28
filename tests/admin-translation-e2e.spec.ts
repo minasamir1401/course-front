@@ -23,6 +23,7 @@ async function prepareAdminContext(page: Page, role: 'SUPER_ADMIN' | 'SCHOOL_ADM
 async function assertToggleSwitches(page: Page, index = 0) {
   const toggle = page.getByRole('switch').nth(index);
   await expect(toggle).toBeVisible({ timeout: 20_000 });
+  await expect(toggle).toHaveText(/عربي ⇄ إنجليزي|AR ⇄ EN/);
   const initialChecked = await toggle.getAttribute('aria-checked');
   expect(initialChecked).toBe('true');
 
@@ -238,6 +239,27 @@ for (const role of ['SUPER_ADMIN', 'SCHOOL_ADMIN'] as const) {
     await page.waitForTimeout(1500);
     const secondArabicText = (await secondEditor.innerText()).trim();
     expect(ARABIC_RE.test(secondArabicText)).toBe(false);
+
+    // Re-enable toggle, add an Arabic slide, switch to English (EN), and verify AR -> EN auto-translation + formatting sync.
+    await modalToggle.click();
+    await expect(modalToggle).toHaveAttribute('aria-checked', 'true');
+
+    await page.getByRole('button', { name: /\+ محتوى نصي|\+ Add Text/i }).click();
+    const thirdEditor = page.locator('.editor-content').nth(2);
+    await thirdEditor.fill('النباتات تصنع الغذاء من ضوء الشمس');
+    await thirdEditor.press('Control+a');
+    await thirdEditor.locator('..').locator('..').getByTitle('عريض', { exact: true }).click();
+    await thirdEditor.locator('..').locator('..').getByTitle('Blue', { exact: true }).click();
+
+    await page.getByRole('button', { name: 'English (EN)', exact: true }).nth(2).click();
+    await expect(thirdEditor).toHaveAttribute('dir', 'ltr');
+    await expect.poll(async () => (await thirdEditor.innerText()).trim(), { timeout: 20_000 }).toMatch(/[A-Za-z]/);
+    await expect(thirdEditor.locator('b, strong').first()).toBeVisible();
+    const enColor = await thirdEditor.evaluate((el) => {
+      const styled = el.querySelector('font, span[style]');
+      return styled ? getComputedStyle(styled).color : '';
+    });
+    expect(enColor).toBe('rgb(37, 99, 235)');
   });
 }
 
@@ -316,5 +338,28 @@ for (const role of ['SUPER_ADMIN', 'SCHOOL_ADMIN', 'TEACHER'] as const) {
       return styled ? getComputedStyle(styled).color : '';
     });
     expect(syncedColor).toBe('rgb(37, 99, 235)');
+
+    // Create a second Arabic question, switch to English (EN), and verify AR -> EN auto-translation for prompt, options, hint, and explanation.
+    await page.getByRole('button', { name: /إلغاء|Cancel/i }).first().click();
+    await page.getByRole('button', { name: '+ إضافة سؤال', exact: true }).click();
+    await expect(editors.first()).toBeVisible();
+    await page.getByRole('button', { name: 'العربية (Arabic)', exact: true }).click();
+
+    await editors.nth(0).fill('ما عاصمة دولة مصر العربية؟');
+    await editors.nth(0).press('Control+a');
+    await editors.nth(0).locator('..').locator('..').getByTitle('عريض', { exact: true }).click();
+    await editors.nth(1).fill('تقع على ضفاف نهر النيل');
+    await page.getByRole('button', { name: 'إضافة شرح وتفسير', exact: true }).click();
+    await editors.nth(2).fill('القاهرة هي العاصمة الرسمية لمصر');
+
+    await optInputs.nth(0).fill('القاهرة');
+    await optInputs.nth(1).fill('الإسكندرية');
+
+    await page.getByRole('button', { name: 'English (EN)', exact: true }).click();
+    await expect.poll(async () => (await editors.nth(0).innerText()).trim(), { timeout: 25_000 }).toMatch(/[A-Za-z]/);
+    await expect(editors.nth(0).locator('b, strong').first()).toBeVisible();
+    await expect.poll(async () => (await editors.nth(1).innerText()).trim(), { timeout: 25_000 }).toMatch(/[A-Za-z]/);
+    await expect.poll(async () => (await editors.nth(2).innerText()).trim(), { timeout: 25_000 }).toMatch(/[A-Za-z]/);
+    await expect.poll(async () => await optInputs.nth(0).inputValue(), { timeout: 25_000 }).toMatch(/[A-Za-z]/);
   });
 }

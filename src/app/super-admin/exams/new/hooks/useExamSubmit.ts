@@ -3,7 +3,7 @@ import { apiFetch, API_URL } from '@/lib/api';
 import { buildCreatedModulePortalHref } from '@/lib/moduleCreationWorkflow';
 import { buildDraftModules, buildExamSubmissionPayload } from '@/lib/examEditingPayload';
 import { getAutoTranslateEnabled } from '@/lib/autoTranslatePreference';
-import { questionNeedsArabicTranslation } from '@/lib/manualAutoTranslate';
+import { questionNeedsAutoTranslation } from '@/lib/manualAutoTranslate';
 import { autoTranslateQuestionsList } from '@/lib/excelAutoTranslate';
 
 export const useExamSubmit = (props: any) => {
@@ -66,7 +66,7 @@ export const useExamSubmit = (props: any) => {
       const { modulesPayload, allQuestions } = buildExamSubmissionPayload({ modules: finalModules, standaloneQuestions });
       const autoTranslateOn = getAutoTranslateEnabled();
       let preparedQuestions = allQuestions;
-      if (autoTranslateOn && Array.isArray(preparedQuestions) && preparedQuestions.some(questionNeedsArabicTranslation)) {
+      if (autoTranslateOn && Array.isArray(preparedQuestions) && preparedQuestions.some(questionNeedsAutoTranslation)) {
         try {
           preparedQuestions = await autoTranslateQuestionsList(preparedQuestions);
         } catch (err) {
