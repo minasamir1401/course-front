@@ -18,7 +18,7 @@ import { normalizeDok } from '@/lib/examQuestionMetadata';
 import { CustomSelect } from '@/components/ui/CustomSelect';
 import AutoTranslateToggle, { useAutoTranslatePreference } from '@/components/AutoTranslateToggle';
 import { getAutoTranslateEnabled } from '@/lib/autoTranslatePreference';
-import { mergeSafeArabicQuestionPatch, questionNeedsTabAutoTranslate, translateSingleQuestionItem } from '@/lib/manualAutoTranslate';
+import { mergeSafeTranslatedQuestionPatch, questionNeedsTabAutoTranslate, translateSingleQuestionItem } from '@/lib/manualAutoTranslate';
 import InteractiveQuestionEditor from '@/components/InteractiveQuestionEditor';
 import * as XLSX from "xlsx";
 import { QuestionExcelExportButton } from '@/components/QuestionExcelExportButton';
@@ -79,18 +79,25 @@ export const QuestionsBuilder = (props: any) => {
     try {
       if (props.translateQuestion) {
         const translated = await props.translateQuestion(snapshot, from, to);
+        if (fromTabSwitch) {
+          const previewMerged = mergeSafeTranslatedQuestionPatch(snapshot, snapshot, translated, to);
+          if (JSON.stringify(previewMerged) === JSON.stringify(snapshot)) return;
+          setTempQuestion((current: any) => mergeSafeTranslatedQuestionPatch(current, snapshot, translated, to));
+          props.showToast?.(to === 'en' ? 'Translated to English successfully' : 'تمت الترجمة إلى العربية بنجاح', 'success');
+          return;
+        }
         setTempQuestion((current: any) => (current === snapshot ? translated : current));
-        if (!fromTabSwitch) setQuestionActiveLang(to);
+        setQuestionActiveLang(to);
         return;
       }
 
       const result = await translateSingleQuestionItem(snapshot, from);
       if (fromTabSwitch) {
         if (!result.hasTranslatableSource || !result.changed) return;
-        const previewMerged = mergeSafeArabicQuestionPatch(snapshot, snapshot, result.updated);
+        const previewMerged = mergeSafeTranslatedQuestionPatch(snapshot, snapshot, result.updated, result.targetLang);
         if (JSON.stringify(previewMerged) === JSON.stringify(snapshot)) return;
-        setTempQuestion((current: any) => mergeSafeArabicQuestionPatch(current, snapshot, result.updated));
-        props.showToast?.('تمت الترجمة إلى العربية بنجاح', 'success');
+        setTempQuestion((current: any) => mergeSafeTranslatedQuestionPatch(current, snapshot, result.updated, result.targetLang));
+        props.showToast?.(result.targetLang === 'en' ? 'Translated to English successfully' : 'تمت الترجمة إلى العربية بنجاح', 'success');
         return;
       }
 
@@ -126,8 +133,8 @@ export const QuestionsBuilder = (props: any) => {
   const handleSwitchQuestionLang = (nextLang: 'ar' | 'en') => {
     const prevLang = questionActiveLang;
     setQuestionActiveLang(nextLang);
-    if (prevLang === 'en' && nextLang === 'ar' && autoTranslateEnabled && tempQuestion && !props.translateQuestion && questionNeedsTabAutoTranslate(tempQuestion)) {
-      void handleAutoTranslateQuestion('en', true);
+    if (prevLang !== nextLang && autoTranslateEnabled && tempQuestion && questionNeedsTabAutoTranslate(tempQuestion, nextLang)) {
+      void handleAutoTranslateQuestion(prevLang, true);
     }
   };
 

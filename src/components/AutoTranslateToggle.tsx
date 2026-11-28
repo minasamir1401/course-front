@@ -63,8 +63,8 @@ export const AutoTranslateToggle: React.FC<AutoTranslateToggleProps> = ({
       onClick={() => setEnabled(!enabled)}
       title={
         isAr
-          ? "ترجمة المحتوى الإنجليزي تلقائياً للعربية عند إضافة أو تعديل أو حفظ الشرائح والأسئلة"
-          : "Automatically translate English content to Arabic when adding, editing, or saving slides and questions"
+          ? "ترجمة المحتوى تلقائياً في الاتجاهين (من الإنجليزية للعربية والعكس) عند الإضافة أو التعديل أو التبديل أو الحفظ"
+          : "Automatically translate content in both directions (English to Arabic and Arabic to English) when adding, editing, switching tabs, or saving"
       }
       className={`inline-flex items-center gap-2 rounded-xl border font-black transition-all cursor-pointer select-none shadow-xs ${
         compact ? "px-3 py-1.5 text-[11px]" : "px-3.5 py-2 text-xs"
@@ -76,7 +76,7 @@ export const AutoTranslateToggle: React.FC<AutoTranslateToggleProps> = ({
     >
       <Languages className={`w-3.5 h-3.5 shrink-0 ${enabled ? "text-indigo-600" : "text-slate-400"}`} />
       <span className="whitespace-nowrap">
-        {isAr ? "الترجمة التلقائية للعربية" : "Auto-Translate"}
+        {isAr ? "الترجمة التلقائية (عربي ⇄ إنجليزي)" : "Auto-Translate (AR ⇄ EN)"}
       </span>
       <span
         className={`px-2 py-0.5 rounded-lg text-[10px] font-black transition-colors ${

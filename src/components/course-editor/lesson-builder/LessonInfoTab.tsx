@@ -47,7 +47,7 @@ export const LessonInfoTab: React.FC<LessonInfoTabProps> = ({
         learningOutcomesEn: currentLesson.learningOutcomesEn,
       });
       setCurrentLesson((prev: any) => ({ ...prev, ...translated }));
-      showToast(language === 'ar' ? 'تمت ترجمة بيانات الدرس والمعايير للعربية' : 'Lesson metadata translated to Arabic', 'success');
+      showToast(language === 'ar' ? 'تمت ترجمة بيانات الدرس والمعايير في الاتجاهين' : 'Lesson metadata translated bidirectionally', 'success');
     } catch (err: any) {
       showToast(err?.message || (language === 'ar' ? 'فشلت ترجمة البيانات' : 'Failed to translate metadata'), 'error');
     } finally {
@@ -122,7 +122,7 @@ export const LessonInfoTab: React.FC<LessonInfoTabProps> = ({
         <div className="flex flex-wrap gap-3">
           <button type="button" onClick={handleTranslateInfoMetadata} disabled={isTranslatingMeta} className="flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-5 py-3 text-sm font-bold text-amber-800 shadow-sm hover:bg-amber-100 disabled:opacity-50 cursor-pointer">
             {isTranslatingMeta ? <Loader2 size={16} className="animate-spin" /> : <Languages size={16} />}
-            {isTranslatingMeta ? (language === 'ar' ? 'جارٍ الترجمة...' : 'Translating...') : (language === 'ar' ? 'ترجمة البيانات للعربية' : 'Translate Metadata to Arabic')}
+            {isTranslatingMeta ? (language === 'ar' ? 'جارٍ الترجمة...' : 'Translating...') : (language === 'ar' ? 'ترجمة البيانات (عربي ⇄ إنجليزي)' : 'Translate Metadata (AR ⇄ EN)')}
           </button>
           <button type="button" onClick={() => handleExcelUpload('metadata')} className="flex items-center gap-2 rounded-xl border border-emerald-100 bg-emerald-50 px-5 py-3 text-sm font-bold text-emerald-700 shadow-sm hover:bg-emerald-100"><Upload size={16} />{language === 'ar' ? 'استيراد Metadata' : 'Import metadata'}</button>
           <button type="button" onClick={() => exportLessonMetadataWorkbook(currentLesson, language, XLSX)} className="flex items-center gap-2 rounded-xl border border-amber-100 bg-amber-50 px-5 py-3 text-sm font-bold text-amber-700 shadow-sm hover:bg-amber-100"><Download size={16} />{language === 'ar' ? 'تصدير المعايير Excel' : 'Export Metadata'}</button>

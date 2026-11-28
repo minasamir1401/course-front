@@ -11,7 +11,7 @@ import {
 } from "@/lib/courseCreatePersistence";
 import { captureOfflineOwner, offlineSync } from "@/lib/offlineSync";
 import { getAutoTranslateEnabled } from "@/lib/autoTranslatePreference";
-import { autoTranslateLessonDraftForSave, lessonNeedsArabicTranslation } from "@/lib/manualAutoTranslate";
+import { autoTranslateLessonDraftForSave, lessonNeedsAutoTranslation } from "@/lib/manualAutoTranslate";
 
 interface UseCourseCreatePersistenceParams {
   role: CourseCreateRole;
@@ -305,7 +305,7 @@ export function useCourseCreatePersistence({
     }
 
     let preparedLesson = withCourseLessonKey({ ...currentLesson, isContentLoaded: true });
-    if (getAutoTranslateEnabled() && lessonNeedsArabicTranslation(preparedLesson)) {
+    if (getAutoTranslateEnabled() && lessonNeedsAutoTranslation(preparedLesson)) {
       try {
         preparedLesson = await autoTranslateLessonDraftForSave(preparedLesson);
       } catch (err) {
@@ -407,7 +407,7 @@ export function useCourseCreatePersistence({
           return;
         }
         let preparedOpenLesson = { ...currentLesson, isContentLoaded: true };
-        if (getAutoTranslateEnabled() && lessonNeedsArabicTranslation(preparedOpenLesson)) {
+        if (getAutoTranslateEnabled() && lessonNeedsAutoTranslation(preparedOpenLesson)) {
           try {
             preparedOpenLesson = await autoTranslateLessonDraftForSave(preparedOpenLesson);
           } catch (err) {

@@ -5,7 +5,7 @@ import { ChevronDown, Edit2, Trash2, Plus } from 'lucide-react';
 import { useState } from 'react';
 import { validateExamQuestionForSave } from '@/lib/examQuestionValidation';
 import { getAutoTranslateEnabled } from '@/lib/autoTranslatePreference';
-import { questionNeedsArabicTranslation, translateSingleQuestionItem } from '@/lib/manualAutoTranslate';
+import { autoTranslateQuestionForSave, questionNeedsAutoTranslation } from '@/lib/manualAutoTranslate';
 import { normalizeQuestionOptions } from '@/lib/questionOptions';
 import { buildInitialCourseSectionMeta, populateBilingualQuestionDraft } from '@/lib/questionDraftHelpers';
 import { normalizeQuestionSections } from '@/lib/persistedExamQuestion';
@@ -89,10 +89,9 @@ export const useQuestionLogic = (props: any) => {
       label: tempQuestion.type
     };
     let finalItem = itemToSave;
-    if (getAutoTranslateEnabled() && questionNeedsArabicTranslation(finalItem)) {
+    if (getAutoTranslateEnabled() && questionNeedsAutoTranslation(finalItem)) {
       try {
-        const tr = await translateSingleQuestionItem(finalItem, 'en');
-        finalItem = tr.updated;
+        finalItem = await autoTranslateQuestionForSave(finalItem);
       } catch (err) {
         console.error('Auto-translate standalone question failed:', err);
       }
@@ -242,10 +241,9 @@ export const useQuestionLogic = (props: any) => {
     };
 
     let finalItem = itemToSave;
-    if (getAutoTranslateEnabled() && questionNeedsArabicTranslation(finalItem)) {
+    if (getAutoTranslateEnabled() && questionNeedsAutoTranslation(finalItem)) {
       try {
-        const tr = await translateSingleQuestionItem(finalItem, 'en');
-        finalItem = tr.updated;
+        finalItem = await autoTranslateQuestionForSave(finalItem);
       } catch (err) {
         console.error('Auto-translate question failed:', err);
       }

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { apiFetch, API_URL } from '@/lib/api';
 import { getAutoTranslateEnabled } from '@/lib/autoTranslatePreference';
-import { activityNeedsArabicTranslation, translateSingleActivityItem } from '@/lib/manualAutoTranslate';
+import { activityNeedsAutoTranslation, autoTranslateActivityForSave } from '@/lib/manualAutoTranslate';
 
 const getSuperToken = () => {
   if (typeof window === 'undefined') return '';
@@ -100,10 +100,9 @@ export const useActivities = (props: { clusterId: string | null; language: strin
     const hasAr = (str?: any) => /[\u0621-\u064A\u0671-\u06D3]/.test(String(str || ''));
     const hasEn = (str?: any) => /[a-zA-Z]/.test(String(str || ''));
 
-    if (getAutoTranslateEnabled() && activityNeedsArabicTranslation(data)) {
+    if (getAutoTranslateEnabled() && activityNeedsAutoTranslation(data)) {
       try {
-        const tr = await translateSingleActivityItem(data, 'en');
-        data = tr.updated;
+        data = await autoTranslateActivityForSave(data);
       } catch (err) {
         console.error('Auto-translate skill activity on save failed:', err);
       }

@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 import { translateText } from '@/lib/translationService';
 import { getAutoTranslateEnabled } from '@/lib/autoTranslatePreference';
 
-/** Hints can be added after translating the prompt; fill only a missing Arabic hint. */
+/** Hints can be added after translating the prompt; fill missing Arabic or English hint bidirectionally. */
 export function useQuestionHintTranslation(
   question: any, setQuestion: (update: (previous: any) => any) => void,
   activeLanguage: 'ar' | 'en', translatingQuestion: boolean,
@@ -13,22 +13,41 @@ export function useQuestionHintTranslation(
   const previousContext = useRef<{ id: any; language: string; translating: boolean } | null>(null);
   useEffect(() => {
     const previous = previousContext.current;
-    const enteringArabic = !previous || previous.id !== id || previous.language !== activeLanguage
+    const enteringLang = !previous || previous.id !== id || previous.language !== activeLanguage
       || (previous.translating && !translatingQuestion);
     previousContext.current = { id, language: activeLanguage, translating: translatingQuestion };
-    if (!getAutoTranslateEnabled()) return;
+    if (!getAutoTranslateEnabled() || !enteringLang || translatingQuestion) return;
     const visibleText = (html: string) => html.replace(/<[^>]*>/g, '').replace(/&[^;]+;/g, ' ');
-    const sourceText = visibleText(hintEn || '').trim();
-    const targetText = visibleText(hint || '').trim();
-    if (!enteringArabic || activeLanguage !== 'ar' || translatingQuestion || !hintEn
-      || /[\u0600-\u06ff]/.test(targetText) || !/[a-z]/i.test(sourceText)
-      || (targetText && !sourceText.toLowerCase().startsWith(targetText.toLowerCase()))) return;
+    const arText = visibleText(hint || '').trim();
+    const enText = visibleText(hintEn || '').trim();
     let cancelled = false;
-    void translateText(hintEn, 'en', 'ar').then(translated => {
-      if (cancelled || !/[\u0600-\u06ff]/.test(visibleText(translated))) return;
-      setQuestion(previous => previous?.id === id && previous.hintEn === hintEn && previous.hint === hint
-        ? { ...previous, hint: translated } : previous);
-    }).catch(error => console.error('Hint translation failed:', error));
+
+    if (
+      activeLanguage === 'ar'
+      && hintEn
+      && !/[\u0600-\u06ff]/.test(arText)
+      && /[a-z]/i.test(enText)
+      && (!arText || enText.toLowerCase().startsWith(arText.toLowerCase()))
+    ) {
+      void translateText(hintEn, 'en', 'ar').then(translated => {
+        if (cancelled || !/[\u0600-\u06ff]/.test(visibleText(translated))) return;
+        setQuestion(previousQ => previousQ?.id === id && previousQ.hintEn === hintEn && previousQ.hint === hint
+          ? { ...previousQ, hint: translated } : previousQ);
+      }).catch(error => console.error('Hint translation failed:', error));
+    } else if (
+      activeLanguage === 'en'
+      && hint
+      && /[\u0600-\u06ff]/.test(arText)
+      && !/[a-z]/i.test(enText)
+      && (!enText || arText.toLowerCase().startsWith(enText.toLowerCase()))
+    ) {
+      void translateText(hint, 'ar', 'en').then(translated => {
+        if (cancelled || !/[a-z]/i.test(visibleText(translated))) return;
+        setQuestion(previousQ => previousQ?.id === id && previousQ.hintEn === hintEn && previousQ.hint === hint
+          ? { ...previousQ, hintEn: translated } : previousQ);
+      }).catch(error => console.error('Hint translation failed:', error));
+    }
+
     return () => { cancelled = true; };
   }, [id, hint, hintEn, activeLanguage, translatingQuestion, setQuestion]);
 }

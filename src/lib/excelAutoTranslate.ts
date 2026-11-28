@@ -1,6 +1,7 @@
 import { translateBatch } from './translationService';
 
 export type ExcelTranslationKind = 'content' | 'metadata';
+export type ExcelTranslationDirection = 'en-to-ar' | 'ar-to-en';
 
 const ARABIC_CHAR_RE = /[\u0600-\u06FF]/;
 const ARABIC_LETTER_RE = /[\u0621-\u064A\u0671-\u06D3]/;
@@ -92,6 +93,23 @@ export function hasMixedEnglishHtmlBlocks(value: unknown, kind: ExcelTranslation
   return blocks.some((block) => isEnglishWithoutArabic(block, kind));
 }
 
+export function isArabicWithoutEnglish(value: unknown, kind: ExcelTranslationKind = 'content'): boolean {
+  if (typeof value !== 'string' || !value.trim()) return false;
+  const plain = stripMarkupAndMath(value);
+  if (!plain || !ARABIC_LETTER_RE.test(plain)) return false;
+  if (kind === 'metadata' && isMetadataIdentifier(plain)) return false;
+  return !LATIN_CHAR_RE.test(plain);
+}
+
+export function hasMixedArabicHtmlBlocks(value: unknown, kind: ExcelTranslationKind = 'content'): value is string {
+  if (typeof value !== 'string' || !hasArabicVisibleText(value)) return false;
+  const plain = stripMarkupAndMath(value);
+  if (!LATIN_CHAR_RE.test(plain)) return false;
+  const blocks = value.match(MIXED_HTML_BLOCK_RE);
+  if (!blocks || blocks.length < 2) return false;
+  return blocks.some((block) => isArabicWithoutEnglish(block, kind));
+}
+
 export function isMetadataIdentifier(value: string): boolean {
   const trimmed = value.trim();
   if (!trimmed) return true;
@@ -143,6 +161,77 @@ function isTrueFalseList(opts: string[]): boolean {
     (norm.includes('true') && norm.includes('false')) ||
     ((norm.includes('صحيح') || norm.includes('صح')) && norm.includes('خطأ'))
   );
+}
+
+export function extractOptionTextValues(optsVal: unknown): string[] {
+  const { parsed } = tryParseJson(optsVal);
+  if (!parsed) return [];
+  if (typeof parsed === 'string') return [parsed];
+  const values: string[] = [];
+  if (Array.isArray(parsed)) {
+    for (const entry of parsed) {
+      if (typeof entry === 'string') values.push(entry);
+      else if (entry && typeof entry === 'object') {
+        for (const k of INTERACTIVE_OBJECT_KEYS) {
+          if (typeof entry[k] === 'string') values.push(entry[k]);
+        }
+      }
+    }
+    return values;
+  }
+  if (typeof parsed === 'object') {
+    for (const arrKey of ['left', 'right', 'groups', 'choices', 'words'] as const) {
+      if (Array.isArray(parsed[arrKey])) {
+        parsed[arrKey].forEach((v: unknown) => {
+          if (typeof v === 'string') values.push(v);
+        });
+      }
+    }
+    if (Array.isArray(parsed.items)) {
+      parsed.items.forEach((item: any) => {
+        if (typeof item === 'string') values.push(item);
+        else if (item && typeof item === 'object') {
+          if (typeof item.text === 'string') values.push(item.text);
+          if (typeof item.group === 'string') values.push(item.group);
+          if (typeof item.label === 'string') values.push(item.label);
+        }
+      });
+    }
+    if (Array.isArray(parsed.pairs)) {
+      parsed.pairs.forEach((pair: any) => {
+        if (pair && typeof pair === 'object') {
+          if (typeof pair.left === 'string') values.push(pair.left);
+          if (typeof pair.right === 'string') values.push(pair.right);
+          if (typeof pair.text === 'string') values.push(pair.text);
+        }
+      });
+    }
+    if (typeof parsed.sentence === 'string') values.push(parsed.sentence);
+    if (typeof parsed.prompt === 'string') values.push(parsed.prompt);
+  }
+  return values;
+}
+
+export function isEmptyOptionsValue(optsVal: unknown): boolean {
+  if (optsVal === undefined || optsVal === null) return true;
+  const { parsed } = tryParseJson(optsVal);
+  if (parsed === undefined || parsed === null) return true;
+  if (typeof parsed === 'string') return !parsed.trim();
+  if (Array.isArray(parsed)) return parsed.every((v) => v === undefined || v === null || (typeof v === 'string' && !v.trim()));
+  if (typeof parsed === 'object') return extractOptionTextValues(parsed).every((v) => !v.trim());
+  return false;
+}
+
+export function optionsHaveArabicText(optsVal: unknown): boolean {
+  return extractOptionTextValues(optsVal).some((v) => hasArabicVisibleText(v));
+}
+
+export function optionsHaveEnglishText(optsVal: unknown): boolean {
+  return extractOptionTextValues(optsVal).some((v) => LATIN_CHAR_RE.test(stripMarkupAndMath(v)));
+}
+
+export function optionsValuesEqual(a: unknown, b: unknown): boolean {
+  return JSON.stringify(tryParseJson(a).parsed ?? null) === JSON.stringify(tryParseJson(b).parsed ?? null);
 }
 
 function resolveOptionIndex(raw: string, opts: string[]): number {
@@ -210,52 +299,70 @@ function isSingleLetterCellSymbol(cell: string): boolean {
 }
 
 class TranslationCollector {
-  private readonly queues: Record<ExcelTranslationKind, Set<string>> = {
-    content: new Set<string>(),
-    metadata: new Set<string>(),
+  private readonly queues: Record<ExcelTranslationDirection, Record<ExcelTranslationKind, Set<string>>> = {
+    'en-to-ar': { content: new Set<string>(), metadata: new Set<string>() },
+    'ar-to-en': { content: new Set<string>(), metadata: new Set<string>() },
   };
 
-  private readonly maps: Record<ExcelTranslationKind, Map<string, string>> = {
-    content: new Map<string, string>(),
-    metadata: new Map<string, string>(),
+  private readonly maps: Record<ExcelTranslationDirection, Record<ExcelTranslationKind, Map<string, string>>> = {
+    'en-to-ar': { content: new Map<string, string>(), metadata: new Map<string, string>() },
+    'ar-to-en': { content: new Map<string, string>(), metadata: new Map<string, string>() },
   };
 
-  add(text: unknown, kind: ExcelTranslationKind = 'content'): void {
+  private shouldCollect(segment: string, kind: ExcelTranslationKind, direction: ExcelTranslationDirection): boolean {
+    return direction === 'en-to-ar'
+      ? isEnglishWithoutArabic(segment, kind)
+      : hasArabicVisibleText(segment);
+  }
+
+  private isMixedHtml(text: string, kind: ExcelTranslationKind, direction: ExcelTranslationDirection): boolean {
+    return direction === 'en-to-ar'
+      ? hasMixedEnglishHtmlBlocks(text, kind)
+      : hasMixedArabicHtmlBlocks(text, kind);
+  }
+
+  private isMixedBlockMatch(block: string, kind: ExcelTranslationKind, direction: ExcelTranslationDirection): boolean {
+    return direction === 'en-to-ar'
+      ? isEnglishWithoutArabic(block, kind)
+      : isArabicWithoutEnglish(block, kind);
+  }
+
+  add(text: unknown, kind: ExcelTranslationKind = 'content', direction: ExcelTranslationDirection = 'en-to-ar'): void {
     if (typeof text !== 'string' || !text.trim()) return;
     if (/\[TABLE\][\s\S]*?\[\/TABLE\]/i.test(text)) {
       this.walkInlineTables(text, (segment, isTableCell) => {
         if (isTableCell && isSingleLetterCellSymbol(segment)) return;
-        if (isEnglishWithoutArabic(segment, kind)) {
-          this.queues[kind].add(segment);
+        if (this.shouldCollect(segment, kind, direction)) {
+          this.queues[direction][kind].add(segment);
         }
       });
       return;
     }
-    if (hasMixedEnglishHtmlBlocks(text, kind)) {
+    if (this.isMixedHtml(text, kind, direction)) {
       const blocks = text.match(MIXED_HTML_BLOCK_RE) || [];
       for (const block of blocks) {
-        if (isEnglishWithoutArabic(block, kind)) {
-          this.queues[kind].add(block);
+        if (this.isMixedBlockMatch(block, kind, direction)) {
+          this.queues[direction][kind].add(block);
         }
       }
       return;
     }
-    if (!isEnglishWithoutArabic(text, kind)) return;
-    this.queues[kind].add(text);
+    if (!this.shouldCollect(text, kind, direction)) return;
+    this.queues[direction][kind].add(text);
   }
 
-  addLines(text: unknown, kind: ExcelTranslationKind = 'metadata'): void {
+  addLines(text: unknown, kind: ExcelTranslationKind = 'metadata', direction: ExcelTranslationDirection = 'en-to-ar'): void {
     if (typeof text !== 'string' || !text.trim()) return;
     text
       .split(/\r?\n/)
       .map((line) => line.trim())
       .filter(Boolean)
-      .forEach((line) => this.add(line, kind));
+      .forEach((line) => this.add(line, kind, direction));
   }
 
-  async flush(): Promise<boolean> {
-    const contentList = Array.from(this.queues.content);
-    const metadataList = Array.from(this.queues.metadata);
+  private async flushDirection(direction: ExcelTranslationDirection): Promise<boolean> {
+    const contentList = Array.from(this.queues[direction].content);
+    const metadataList = Array.from(this.queues[direction].metadata);
     if (contentList.length === 0 && metadataList.length === 0) return true;
 
     const combined = [...contentList, ...metadataList];
@@ -266,16 +373,26 @@ class TranslationCollector {
         : metadataIndices.length === combined.length
           ? 'all'
           : metadataIndices;
+    const fromLang: 'ar' | 'en' = direction === 'en-to-ar' ? 'en' : 'ar';
+    const toLang: 'ar' | 'en' = direction === 'en-to-ar' ? 'ar' : 'en';
 
+    const translated = await translateBatch(combined, fromLang, toLang, metaArg);
+    contentList.forEach((src, i) => {
+      if (translated[i]) this.maps[direction].content.set(src, translated[i]);
+    });
+    metadataList.forEach((src, i) => {
+      const val = translated[contentList.length + i];
+      if (val) this.maps[direction].metadata.set(src, val);
+    });
+    return true;
+  }
+
+  async flush(): Promise<boolean> {
     try {
-      const translated = await translateBatch(combined, 'en', 'ar', metaArg);
-      contentList.forEach((src, i) => {
-        if (translated[i]) this.maps.content.set(src, translated[i]);
-      });
-      metadataList.forEach((src, i) => {
-        const val = translated[contentList.length + i];
-        if (val) this.maps.metadata.set(src, val);
-      });
+      await Promise.all([
+        this.flushDirection('en-to-ar'),
+        this.flushDirection('ar-to-en'),
+      ]);
       return true;
     } catch (error) {
       const isTestEnv = typeof process !== 'undefined' && Boolean(process.env?.NODE_TEST_CONTEXT || process.env?.JEST_WORKER_ID || process.env?.NODE_ENV === 'test');
@@ -286,30 +403,32 @@ class TranslationCollector {
     }
   }
 
-  get(text: unknown, kind: ExcelTranslationKind = 'content'): string {
+  get(text: unknown, kind: ExcelTranslationKind = 'content', direction: ExcelTranslationDirection = 'en-to-ar'): string {
     if (typeof text !== 'string') return '';
     if (!text.trim()) return text;
     if (/\[TABLE\][\s\S]*?\[\/TABLE\]/i.test(text)) {
       return this.walkInlineTables(text, (segment, isTableCell) => {
         if (isTableCell && isSingleLetterCellSymbol(segment)) return segment;
-        return this.maps[kind].get(segment) ?? segment;
+        return this.maps[direction][kind].get(segment) ?? segment;
       });
     }
-    if (hasMixedEnglishHtmlBlocks(text, kind)) {
+    if (this.isMixedHtml(text, kind, direction)) {
       return text.replace(MIXED_HTML_BLOCK_RE, (block) => (
-        isEnglishWithoutArabic(block, kind) ? (this.maps[kind].get(block) ?? block) : block
+        this.isMixedBlockMatch(block, kind, direction) ? (this.maps[direction][kind].get(block) ?? block) : block
       ));
     }
-    return this.maps[kind].get(text) ?? text;
+    if (direction === 'en-to-ar' && hasArabicVisibleText(text)) return text;
+    if (direction === 'ar-to-en' && !hasArabicVisibleText(text)) return text;
+    return this.maps[direction][kind].get(text) ?? text;
   }
 
-  getLines(text: unknown, kind: ExcelTranslationKind = 'metadata'): string {
+  getLines(text: unknown, kind: ExcelTranslationKind = 'metadata', direction: ExcelTranslationDirection = 'en-to-ar'): string {
     if (typeof text !== 'string') return '';
     return text
       .split(/\r?\n/)
       .map((line) => {
         const trimmed = line.trim();
-        return trimmed ? this.get(trimmed, kind) : '';
+        return trimmed ? this.get(trimmed, kind, direction) : '';
       })
       .filter(Boolean)
       .join('\n');
@@ -361,19 +480,36 @@ function collectLocalizedPair(
 ): void {
   const ar = typeof arVal === 'string' ? arVal.trim() : '';
   const en = typeof enVal === 'string' ? enVal.trim() : '';
+
   if (hasMixedEnglishHtmlBlocks(arVal, kind)) {
-    collector.add(arVal, kind);
-    return;
+    collector.add(arVal, kind, 'en-to-ar');
+  } else {
+    const sourceEn =
+      en && (!ar || ar === en || isEnglishWithoutArabic(ar, kind))
+        ? (enVal as string)
+        : !en && isEnglishWithoutArabic(ar, kind)
+          ? (arVal as string)
+          : '';
+    if (sourceEn) {
+      if (multiline) collector.addLines(sourceEn, kind, 'en-to-ar');
+      else collector.add(sourceEn, kind, 'en-to-ar');
+    }
   }
-  const source =
-    en && (!ar || ar === en || isEnglishWithoutArabic(ar, kind))
-      ? (enVal as string)
-      : !en && isEnglishWithoutArabic(ar, kind)
+
+  if (hasMixedArabicHtmlBlocks(enVal, kind)) {
+    collector.add(enVal, kind, 'ar-to-en');
+  } else {
+    const sourceAr =
+      ar && hasArabicVisibleText(arVal) && (!en || en === ar || isArabicWithoutEnglish(enVal, kind))
         ? (arVal as string)
-        : '';
-  if (!source) return;
-  if (multiline) collector.addLines(source, kind);
-  else collector.add(source, kind);
+        : !ar && isArabicWithoutEnglish(enVal, kind)
+          ? (enVal as string)
+          : '';
+    if (sourceAr) {
+      if (multiline) collector.addLines(sourceAr, kind, 'ar-to-en');
+      else collector.add(sourceAr, kind, 'ar-to-en');
+    }
+  }
 }
 
 function applyLocalizedPair(
@@ -385,28 +521,39 @@ function applyLocalizedPair(
 ): { ar: string; en: string } {
   const ar = typeof arVal === 'string' ? arVal : '';
   const en = typeof enVal === 'string' ? enVal : '';
-  const read = (src: string) => (multiline ? collector.getLines(src, kind) : collector.get(src, kind));
+  const read = (src: string, direction: ExcelTranslationDirection) =>
+    multiline ? collector.getLines(src, kind, direction) : collector.get(src, kind, direction);
+
+  let nextAr = ar;
+  let nextEn = en;
 
   if (ar.trim() && hasArabicVisibleText(ar)) {
-    if (hasMixedEnglishHtmlBlocks(ar, kind)) {
-      return { ar: read(ar), en };
-    }
-    return { ar, en };
+    if (hasMixedEnglishHtmlBlocks(ar, kind)) nextAr = read(ar, 'en-to-ar');
+  } else if (en.trim() && (!ar.trim() || ar.trim() === en.trim() || isEnglishWithoutArabic(ar, kind))) {
+    nextAr = read(en, 'en-to-ar');
+  } else if (!en.trim() && isEnglishWithoutArabic(ar, kind)) {
+    nextAr = read(ar, 'en-to-ar');
+    nextEn = ar;
   }
-  if (en.trim() && (!ar.trim() || ar.trim() === en.trim() || isEnglishWithoutArabic(ar, kind))) {
-    return { ar: read(en), en };
+
+  if (en.trim() && LATIN_CHAR_RE.test(stripMarkupAndMath(en))) {
+    if (hasMixedArabicHtmlBlocks(en, kind)) nextEn = read(en, 'ar-to-en');
+  } else if (ar.trim() && hasArabicVisibleText(ar) && (!en.trim() || en.trim() === ar.trim() || isArabicWithoutEnglish(en, kind))) {
+    nextEn = read(ar, 'ar-to-en');
+  } else if (!ar.trim() && isArabicWithoutEnglish(en, kind)) {
+    nextEn = read(en, 'ar-to-en');
+    nextAr = en;
   }
-  if (!en.trim() && isEnglishWithoutArabic(ar, kind)) {
-    return { ar: read(ar), en: ar };
-  }
-  return { ar, en };
+
+  return { ar: nextAr, en: nextEn };
 }
 
 export function collectInteractiveStrings(
   optsVal: unknown,
   ansVal: unknown,
   collector: TranslationCollector,
-  itemType = ''
+  itemType = '',
+  direction: ExcelTranslationDirection = 'en-to-ar'
 ): void {
   const { parsed: opts } = tryParseJson(optsVal);
   const { parsed: ans } = tryParseJson(ansVal);
@@ -414,10 +561,10 @@ export function collectInteractiveStrings(
   if (Array.isArray(opts)) {
     if (!isTrueFalseList(opts.map((v) => String(v ?? '')))) {
       for (const entry of opts) {
-        if (typeof entry === 'string') collector.add(entry, 'content');
+        if (typeof entry === 'string') collector.add(entry, 'content', direction);
         else if (entry && typeof entry === 'object') {
           for (const key of INTERACTIVE_OBJECT_KEYS) {
-            if (typeof entry[key] === 'string') collector.add(entry[key], 'content');
+            if (typeof entry[key] === 'string') collector.add(entry[key], 'content', direction);
           }
         }
       }
@@ -425,38 +572,38 @@ export function collectInteractiveStrings(
   } else if (opts && typeof opts === 'object') {
     for (const arrKey of ['left', 'right', 'groups', 'choices', 'words'] as const) {
       if (Array.isArray(opts[arrKey])) {
-        opts[arrKey].forEach((v: unknown) => collector.add(v, 'content'));
+        opts[arrKey].forEach((v: unknown) => collector.add(v, 'content', direction));
       }
     }
     if (Array.isArray(opts.items)) {
       opts.items.forEach((entry: any) => {
-        if (typeof entry === 'string') collector.add(entry, 'content');
+        if (typeof entry === 'string') collector.add(entry, 'content', direction);
         else if (entry && typeof entry === 'object') {
-          collector.add(entry.text, 'content');
-          collector.add(entry.group, 'content');
-          collector.add(entry.label, 'content');
+          collector.add(entry.text, 'content', direction);
+          collector.add(entry.group, 'content', direction);
+          collector.add(entry.label, 'content', direction);
         }
       });
     }
     if (Array.isArray(opts.pairs)) {
       opts.pairs.forEach((pair: any) => {
         if (pair && typeof pair === 'object') {
-          collector.add(pair.left, 'content');
-          collector.add(pair.right, 'content');
-          collector.add(pair.text, 'content');
+          collector.add(pair.left, 'content', direction);
+          collector.add(pair.right, 'content', direction);
+          collector.add(pair.text, 'content', direction);
         }
       });
     }
-    if (typeof opts.sentence === 'string') collector.add(opts.sentence, 'content');
-    if (typeof opts.prompt === 'string') collector.add(opts.prompt, 'content');
+    if (typeof opts.sentence === 'string') collector.add(opts.sentence, 'content', direction);
+    if (typeof opts.prompt === 'string') collector.add(opts.prompt, 'content', direction);
   }
 
   if (Array.isArray(ans)) {
-    ans.forEach((v: unknown) => collector.add(v, 'content'));
+    ans.forEach((v: unknown) => collector.add(v, 'content', direction));
   } else if (ans && typeof ans === 'object') {
     for (const [k, v] of Object.entries(ans)) {
-      collector.add(k, 'content');
-      if (typeof v === 'string') collector.add(v, 'content');
+      collector.add(k, 'content', direction);
+      if (typeof v === 'string') collector.add(v, 'content', direction);
     }
   } else if (typeof ans === 'string' && !/^[A-F]$/i.test(ans.trim()) && !/^(true|false)$/i.test(ans.trim())) {
     if (itemType.toUpperCase() === 'MULTI_SELECT' && /[,،|;]/.test(ans)) {
@@ -464,9 +611,9 @@ export function collectInteractiveStrings(
         .split(/[,،|;]/)
         .map((s) => s.trim())
         .filter(Boolean)
-        .forEach((part) => collector.add(part, 'content'));
+        .forEach((part) => collector.add(part, 'content', direction));
     } else {
-      collector.add(ans, 'content');
+      collector.add(ans, 'content', direction);
     }
   }
 }
@@ -475,7 +622,8 @@ export function translateInteractivePayload(
   optsVal: unknown,
   ansVal: unknown,
   collector: TranslationCollector,
-  itemType = ''
+  itemType = '',
+  direction: ExcelTranslationDirection = 'en-to-ar'
 ): {
   options: any;
   optionsEn?: any;
@@ -498,17 +646,23 @@ export function translateInteractivePayload(
         : ['false', 'خطأ', 'خاطئ', 'غير صحيح', '0'].includes(ansLower)
           ? 'False'
           : rawAns;
+      if (direction === 'ar-to-en') {
+        return { options: rewrapOpts(tfEn), optionsEn: rewrapOpts(tfEn), correctAnswer: canonicalAns, correctAnswerEn: canonicalAns };
+      }
       return { options: rewrapOpts(tfAr), optionsEn: rewrapOpts(tfEn), correctAnswer: canonicalAns, correctAnswerEn: canonicalAns };
     }
 
-    const arOpts = disambiguateTranslatedOptions(rawOpts, rawOpts.map((o) => collector.get(o, 'content')));
+    const translatedList = disambiguateTranslatedOptions(rawOpts, rawOpts.map((o) => collector.get(o, 'content', direction)));
     if (Array.isArray(rawAns)) {
-      const arAns = rawAns.map((a: any) => {
+      const mappedAns = rawAns.map((a: any) => {
         const str = String(a ?? '');
         const idx = resolveOptionIndex(str, rawOpts);
-        return idx >= 0 ? arOpts[idx] : collector.get(str, 'content');
+        return idx >= 0 ? translatedList[idx] : collector.get(str, 'content', direction);
       });
-      return { options: rewrapOpts(arOpts), optionsEn: rewrapOpts(rawOpts), correctAnswer: rewrapAns(arAns), correctAnswerEn: rewrapAns(rawAns) };
+      if (direction === 'ar-to-en') {
+        return { options: rewrapOpts(translatedList), optionsEn: rewrapOpts(translatedList), correctAnswer: rewrapAns(mappedAns), correctAnswerEn: rewrapAns(mappedAns) };
+      }
+      return { options: rewrapOpts(translatedList), optionsEn: rewrapOpts(rawOpts), correctAnswer: rewrapAns(mappedAns), correctAnswerEn: rewrapAns(rawAns) };
     }
 
     const ansStr = String(rawAns ?? '');
@@ -518,32 +672,48 @@ export function translateInteractivePayload(
       !rawOpts.some((o) => normalizeChoiceMatch(o, ansStr))
     ) {
       const parts = ansStr.split(/[,،|;]/).map((s) => s.trim()).filter(Boolean);
-      const arParts = parts.map((p) => {
+      const mappedParts = parts.map((p) => {
         const idx = resolveOptionIndex(p, rawOpts);
-        return idx >= 0 ? arOpts[idx] : collector.get(p, 'content');
+        return idx >= 0 ? translatedList[idx] : collector.get(p, 'content', direction);
       });
-      const enParts = parts.map((p) => {
+      const srcParts = parts.map((p) => {
         const idx = resolveOptionIndex(p, rawOpts);
         return idx >= 0 ? rawOpts[idx] : p;
       });
+      if (direction === 'ar-to-en') {
+        return {
+          options: rewrapOpts(translatedList),
+          optionsEn: rewrapOpts(translatedList),
+          correctAnswer: JSON.stringify(mappedParts),
+          correctAnswerEn: JSON.stringify(mappedParts),
+        };
+      }
       return {
-        options: rewrapOpts(arOpts),
+        options: rewrapOpts(translatedList),
         optionsEn: rewrapOpts(rawOpts),
-        correctAnswer: JSON.stringify(arParts),
-        correctAnswerEn: JSON.stringify(enParts),
+        correctAnswer: JSON.stringify(mappedParts),
+        correctAnswerEn: JSON.stringify(srcParts),
       };
     }
 
     const idx = resolveOptionIndex(ansStr, rawOpts);
     const matchedByText = idx >= 0 && normalizeChoiceMatch(rawOpts[idx], ansStr);
-    const arAns =
+    const mappedAns =
       idx >= 0
-        ? (!matchedByText && /^[A-F]$/i.test(ansStr.trim()) ? ansStr.trim().toUpperCase() : arOpts[idx])
-        : (/^[A-F]$/i.test(ansStr.trim()) ? ansStr.trim().toUpperCase() : collector.get(ansStr, 'content'));
+        ? (!matchedByText && /^[A-F]$/i.test(ansStr.trim()) ? ansStr.trim().toUpperCase() : translatedList[idx])
+        : (/^[A-F]$/i.test(ansStr.trim()) ? ansStr.trim().toUpperCase() : collector.get(ansStr, 'content', direction));
+    if (direction === 'ar-to-en') {
+      return {
+        options: rewrapOpts(translatedList),
+        optionsEn: rewrapOpts(translatedList),
+        correctAnswer: mappedAns,
+        correctAnswerEn: mappedAns,
+      };
+    }
     return {
-      options: rewrapOpts(arOpts),
+      options: rewrapOpts(translatedList),
       optionsEn: rewrapOpts(rawOpts),
-      correctAnswer: arAns,
+      correctAnswer: mappedAns,
       correctAnswerEn: idx >= 0 && /^[1-9]$/.test(ansStr.trim()) && !matchedByText ? rawOpts[idx] : rawAns,
     };
   }
@@ -554,7 +724,7 @@ export function translateInteractivePayload(
       if (!entry || typeof entry !== 'object') return entry;
       const next = { ...entry };
       for (const k of INTERACTIVE_OBJECT_KEYS) {
-        if (typeof next[k] === 'string') next[k] = collector.get(next[k], 'content');
+        if (typeof next[k] === 'string') next[k] = collector.get(next[k], 'content', direction);
       }
       return next;
     });
@@ -562,20 +732,20 @@ export function translateInteractivePayload(
     translatedOpts = { ...rawOpts };
     for (const arrKey of ['left', 'right', 'groups', 'choices', 'words'] as const) {
       if (Array.isArray(rawOpts[arrKey])) {
-        translatedOpts[arrKey] = rawOpts[arrKey].map((v: any) => (typeof v === 'string' ? collector.get(v, 'content') : v));
+        translatedOpts[arrKey] = rawOpts[arrKey].map((v: any) => (typeof v === 'string' ? collector.get(v, 'content', direction) : v));
       }
     }
-    if (typeof rawOpts.sentence === 'string') translatedOpts.sentence = collector.get(rawOpts.sentence, 'content');
-    if (typeof rawOpts.prompt === 'string') translatedOpts.prompt = collector.get(rawOpts.prompt, 'content');
+    if (typeof rawOpts.sentence === 'string') translatedOpts.sentence = collector.get(rawOpts.sentence, 'content', direction);
+    if (typeof rawOpts.prompt === 'string') translatedOpts.prompt = collector.get(rawOpts.prompt, 'content', direction);
     if (Array.isArray(rawOpts.items)) {
       translatedOpts.items = rawOpts.items.map((item: any) => {
-        if (typeof item === 'string') return collector.get(item, 'content');
+        if (typeof item === 'string') return collector.get(item, 'content', direction);
         if (!item || typeof item !== 'object') return item;
         return {
           ...item,
-          ...(typeof item.text === 'string' ? { text: collector.get(item.text, 'content') } : {}),
-          ...(typeof item.group === 'string' ? { group: collector.get(item.group, 'content') } : {}),
-          ...(typeof item.label === 'string' ? { label: collector.get(item.label, 'content') } : {}),
+          ...(typeof item.text === 'string' ? { text: collector.get(item.text, 'content', direction) } : {}),
+          ...(typeof item.group === 'string' ? { group: collector.get(item.group, 'content', direction) } : {}),
+          ...(typeof item.label === 'string' ? { label: collector.get(item.label, 'content', direction) } : {}),
         };
       });
     }
@@ -584,9 +754,9 @@ export function translateInteractivePayload(
         if (!pair || typeof pair !== 'object') return pair;
         return {
           ...pair,
-          ...(typeof pair.left === 'string' ? { left: collector.get(pair.left, 'content') } : {}),
-          ...(typeof pair.right === 'string' ? { right: collector.get(pair.right, 'content') } : {}),
-          ...(typeof pair.text === 'string' ? { text: collector.get(pair.text, 'content') } : {}),
+          ...(typeof pair.left === 'string' ? { left: collector.get(pair.left, 'content', direction) } : {}),
+          ...(typeof pair.right === 'string' ? { right: collector.get(pair.right, 'content', direction) } : {}),
+          ...(typeof pair.text === 'string' ? { text: collector.get(pair.text, 'content', direction) } : {}),
         };
       });
     }
@@ -594,16 +764,16 @@ export function translateInteractivePayload(
 
   let translatedAns = rawAns;
   if (Array.isArray(rawAns)) {
-    translatedAns = rawAns.map((v: any) => (typeof v === 'string' ? collector.get(v, 'content') : v));
+    translatedAns = rawAns.map((v: any) => (typeof v === 'string' ? collector.get(v, 'content', direction) : v));
   } else if (rawAns && typeof rawAns === 'object') {
     const objAns: Record<string, any> = {};
     for (const [k, v] of Object.entries(rawAns)) {
-      const tk = collector.get(k, 'content');
-      objAns[tk] = typeof v === 'string' ? collector.get(v, 'content') : v;
+      const tk = collector.get(k, 'content', direction);
+      objAns[tk] = typeof v === 'string' ? collector.get(v, 'content', direction) : v;
     }
     translatedAns = objAns;
   } else if (typeof rawAns === 'string') {
-    translatedAns = collector.get(rawAns, 'content');
+    translatedAns = collector.get(rawAns, 'content', direction);
   }
 
   return {
@@ -627,19 +797,32 @@ function collectItemStrings(item: any, collector: TranslationCollector): void {
       collectLocalizedPair(sec?.content ?? sec?.text, sec?.contentEn ?? sec?.textEn, collector, 'content');
     }
   }
-  const hasEnOpts = item.optionsEn !== undefined && item.optionsEn !== null && !(Array.isArray(item.optionsEn) && item.optionsEn.length === 0);
-  const srcOpts = hasEnOpts ? item.optionsEn : item.options;
-  const srcAns =
-    item.correctAnswerEn !== undefined && item.correctAnswerEn !== null && item.correctAnswerEn !== ''
-      ? item.correctAnswerEn
-      : item.correctAnswer;
-  if (srcOpts !== undefined || srcAns !== undefined) {
-    collectInteractiveStrings(srcOpts, srcAns, collector, String(item.type || item.label || ''));
+  const itemType = String(item.type || item.label || '');
+  const hasEnOpts = !isEmptyOptionsValue(item.optionsEn);
+  const optsArHasArabic = optionsHaveArabicText(item.options);
+  if (!optsArHasArabic && (hasEnOpts || !isEmptyOptionsValue(item.options))) {
+    const srcOpts = hasEnOpts ? item.optionsEn : item.options;
+    const srcAns =
+      item.correctAnswerEn !== undefined && item.correctAnswerEn !== null && item.correctAnswerEn !== ''
+        ? item.correctAnswerEn
+        : item.correctAnswer;
+    collectInteractiveStrings(srcOpts, srcAns, collector, itemType, 'en-to-ar');
+  } else if (
+    optsArHasArabic &&
+    (!hasEnOpts || optionsValuesEqual(item.optionsEn, item.options) || (optionsHaveArabicText(item.optionsEn) && !optionsHaveEnglishText(item.optionsEn)))
+  ) {
+    collectInteractiveStrings(item.options, item.correctAnswer, collector, itemType, 'ar-to-en');
   }
-  if (Array.isArray(item.correctAnswersEn) && item.correctAnswersEn.length) {
-    item.correctAnswersEn.forEach((v: unknown) => collector.add(v, 'content'));
+  if (Array.isArray(item.correctAnswersEn) && item.correctAnswersEn.length && !(Array.isArray(item.correctAnswers) && item.correctAnswers.some((v: unknown) => hasArabicVisibleText(String(v ?? ''))))) {
+    item.correctAnswersEn.forEach((v: unknown) => collector.add(v, 'content', 'en-to-ar'));
   } else if (Array.isArray(item.correctAnswers) && item.correctAnswers.length) {
-    item.correctAnswers.forEach((v: unknown) => collector.add(v, 'content'));
+    if (item.correctAnswers.some((v: unknown) => hasArabicVisibleText(String(v ?? '')))) {
+      if (!Array.isArray(item.correctAnswersEn) || !item.correctAnswersEn.length || item.correctAnswersEn.every((v: unknown) => hasArabicVisibleText(String(v ?? '')))) {
+        item.correctAnswers.forEach((v: unknown) => collector.add(v, 'content', 'ar-to-en'));
+      }
+    } else {
+      item.correctAnswers.forEach((v: unknown) => collector.add(v, 'content', 'en-to-ar'));
+    }
   }
 }
 
@@ -661,6 +844,9 @@ function applyItemTranslations(item: any, collector: TranslationCollector, isQue
   if (next.contentEn && !next.textEn && next.text !== undefined) {
     next.textEn = next.contentEn;
   }
+  if (next.textEn && !next.contentEn && next.content !== undefined) {
+    next.contentEn = next.textEn;
+  }
 
   if (Array.isArray(next.sections)) {
     next.sections = next.sections.map((sec: any) => {
@@ -676,6 +862,9 @@ function applyItemTranslations(item: any, collector: TranslationCollector, isQue
     if (expSec && !hasArabicVisibleText(next.explanation) && hasArabicVisibleText(expSec.content)) {
       next.explanation = expSec.content;
       if (expSec.contentEn && !next.explanationEn) next.explanationEn = expSec.contentEn;
+    }
+    if (expSec && !next.explanationEn && expSec.contentEn && LATIN_CHAR_RE.test(stripMarkupAndMath(expSec.contentEn))) {
+      next.explanationEn = expSec.contentEn;
     }
   }
 
@@ -694,18 +883,20 @@ function applyItemTranslations(item: any, collector: TranslationCollector, isQue
 
   if (!isQuestionOrSlide) return next;
 
-  const optsArHasArabic = Array.isArray(next.options)
-    ? next.options.some((o: any) => hasArabicVisibleText(typeof o === 'string' ? o : JSON.stringify(o ?? '')))
-    : hasArabicVisibleText(typeof next.options === 'string' ? next.options : JSON.stringify(next.options ?? ''));
-  const hasEnOpts = next.optionsEn !== undefined && next.optionsEn !== null && !(Array.isArray(next.optionsEn) && next.optionsEn.length === 0);
+  const itemType = String(next.type || next.label || '');
+  const optsArHasArabic = optionsHaveArabicText(next.options);
+  const hasEnOpts = !isEmptyOptionsValue(next.optionsEn);
+  const needsEnOpts =
+    optsArHasArabic &&
+    (!hasEnOpts || optionsValuesEqual(next.optionsEn, next.options) || (optionsHaveArabicText(next.optionsEn) && !optionsHaveEnglishText(next.optionsEn)));
 
-  if (!optsArHasArabic && (hasEnOpts || next.options !== undefined)) {
+  if (!optsArHasArabic && (hasEnOpts || !isEmptyOptionsValue(next.options))) {
     const sourceOpts = hasEnOpts ? next.optionsEn : next.options;
     const sourceAns =
       next.correctAnswerEn !== undefined && next.correctAnswerEn !== null && next.correctAnswerEn !== ''
         ? next.correctAnswerEn
         : next.correctAnswer;
-    const tr = translateInteractivePayload(sourceOpts, sourceAns, collector, String(next.type || next.label || ''));
+    const tr = translateInteractivePayload(sourceOpts, sourceAns, collector, itemType, 'en-to-ar');
     if (tr.options !== undefined) next.options = tr.options;
     if (!hasEnOpts && sourceOpts !== undefined && tr.options !== undefined && JSON.stringify(tr.options) !== JSON.stringify(sourceOpts)) {
       next.optionsEn = sourceOpts;
@@ -719,10 +910,17 @@ function applyItemTranslations(item: any, collector: TranslationCollector, isQue
     } else if ((next.correctAnswerEn === undefined || next.correctAnswerEn === null) && sourceAns !== undefined && JSON.stringify(tr.correctAnswer) !== JSON.stringify(sourceAns)) {
       next.correctAnswerEn = sourceAns;
     }
+  } else if (needsEnOpts) {
+    const tr = translateInteractivePayload(next.options, next.correctAnswer, collector, itemType, 'ar-to-en');
+    if (tr.options !== undefined) next.optionsEn = tr.options;
+    if (tr.correctAnswer !== undefined && (next.correctAnswerEn === undefined || next.correctAnswerEn === null || next.correctAnswerEn === '' || hasArabicVisibleText(String(next.correctAnswerEn)))) {
+      next.correctAnswerEn = tr.correctAnswer;
+    }
   }
 
   if (Array.isArray(next.correctAnswers) || Array.isArray(next.correctAnswersEn)) {
     const arHasAr = Array.isArray(next.correctAnswers) && next.correctAnswers.some((v: any) => hasArabicVisibleText(String(v ?? '')));
+    const enHasEn = Array.isArray(next.correctAnswersEn) && next.correctAnswersEn.length > 0 && next.correctAnswersEn.some((v: any) => LATIN_CHAR_RE.test(stripMarkupAndMath(String(v ?? ''))));
     if (!arHasAr) {
       const sourceMulti =
         Array.isArray(next.correctAnswersEn) && next.correctAnswersEn.length
@@ -734,13 +932,25 @@ function applyItemTranslations(item: any, collector: TranslationCollector, isQue
         const mappedMulti = sourceMulti.map((ans: any) => {
           const idx = enOpts.findIndex((o: string) => normalizeChoiceMatch(o, ans));
           if (idx >= 0 && arOpts[idx]) return arOpts[idx];
-          return collector.get(String(ans ?? ''), 'content');
+          return collector.get(String(ans ?? ''), 'content', 'en-to-ar');
         });
         if (!Array.isArray(next.correctAnswersEn) || !next.correctAnswersEn.length) {
           next.correctAnswersEn = [...sourceMulti];
         }
         next.correctAnswers = mappedMulti;
         next.correctAnswer = Array.isArray(next.correctAnswer) ? mappedMulti : JSON.stringify(mappedMulti);
+      }
+    } else if (!enHasEn && Array.isArray(next.correctAnswers) && next.correctAnswers.length) {
+      const arOpts: string[] = Array.isArray(next.options) ? next.options.map(String) : [];
+      const enOpts: string[] = Array.isArray(next.optionsEn) ? next.optionsEn.map(String) : [];
+      const mappedMultiEn = next.correctAnswers.map((ans: any) => {
+        const idx = arOpts.findIndex((o: string) => normalizeChoiceMatch(o, ans));
+        if (idx >= 0 && enOpts[idx]) return enOpts[idx];
+        return collector.get(String(ans ?? ''), 'content', 'ar-to-en');
+      });
+      next.correctAnswersEn = mappedMultiEn;
+      if (next.correctAnswerEn === undefined || next.correctAnswerEn === null || next.correctAnswerEn === '' || hasArabicVisibleText(String(next.correctAnswerEn))) {
+        next.correctAnswerEn = Array.isArray(next.correctAnswerEn) ? mappedMultiEn : JSON.stringify(mappedMultiEn);
       }
     }
   }
@@ -843,12 +1053,17 @@ export async function autoTranslateSkillMetadata(metadata: Record<string, any>):
   if (!metadata || typeof metadata !== 'object') return metadata;
   const collector = new TranslationCollector();
   const listKeys = ['standards', 'indicators', 'outcomes'] as const;
+  const existingTranslations: Record<string, string> = { ...(metadata.translations || {}) };
 
   for (const key of listKeys) {
     const items = Array.isArray(metadata[key]) ? metadata[key] : [];
     for (const item of items) {
-      if (isEnglishWithoutArabic(item, 'metadata')) {
-        collector.add(item, 'metadata');
+      const raw = String(item ?? '').trim();
+      if (!raw) continue;
+      if (isEnglishWithoutArabic(raw, 'metadata')) {
+        collector.add(raw, 'metadata', 'en-to-ar');
+      } else if (hasArabicVisibleText(raw) && (!existingTranslations[raw] || !LATIN_CHAR_RE.test(stripMarkupAndMath(existingTranslations[raw])))) {
+        collector.add(raw, 'metadata', 'ar-to-en');
       }
     }
   }
@@ -858,7 +1073,7 @@ export async function autoTranslateSkillMetadata(metadata: Record<string, any>):
 
   if (!(await collector.flush())) return metadata;
 
-  const nextTranslations: Record<string, string> = { ...(metadata.translations || {}) };
+  const nextTranslations: Record<string, string> = { ...existingTranslations };
   const next: Record<string, any> = { ...metadata };
 
   for (const key of listKeys) {
@@ -868,11 +1083,19 @@ export async function autoTranslateSkillMetadata(metadata: Record<string, any>):
       const raw = String(item ?? '').trim();
       if (!raw) continue;
       if (isEnglishWithoutArabic(raw, 'metadata')) {
-        const ar = collector.get(raw, 'metadata');
+        const ar = collector.get(raw, 'metadata', 'en-to-ar');
         const pairedEn = nextTranslations[raw] || raw;
         translatedList.push(ar);
         if (ar && pairedEn && ar !== pairedEn) {
           nextTranslations[ar] = pairedEn;
+        }
+      } else if (hasArabicVisibleText(raw)) {
+        translatedList.push(raw);
+        if (!nextTranslations[raw] || !LATIN_CHAR_RE.test(stripMarkupAndMath(nextTranslations[raw]))) {
+          const en = collector.get(raw, 'metadata', 'ar-to-en');
+          if (en && en !== raw && LATIN_CHAR_RE.test(stripMarkupAndMath(en))) {
+            nextTranslations[raw] = en;
+          }
         }
       } else {
         translatedList.push(raw);

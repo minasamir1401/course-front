@@ -30,7 +30,7 @@ import QuestionMetadataExcelTools from '@/components/QuestionMetadataExcelTools'
 import QuestionImageGallery from '@/components/QuestionImageGallery';
 import { resolvePreferredQuestionLang } from "@/lib/questionLanguage";
 import AutoTranslateToggle, { useAutoTranslatePreference } from "@/components/AutoTranslateToggle";
-import { mergeSafeArabicQuestionPatch, questionNeedsArabicTranslation, questionNeedsTabAutoTranslate, translateSingleQuestionItem } from "@/lib/manualAutoTranslate";
+import { autoTranslateQuestionForSave, mergeSafeTranslatedQuestionPatch, questionNeedsAutoTranslation, questionNeedsTabAutoTranslate, translateSingleQuestionItem } from "@/lib/manualAutoTranslate";
 interface LessonQuestionsBuilderProps {
   source: 'assignments' | 'questions';
   currentLesson: any;
@@ -132,10 +132,10 @@ export const LessonQuestionsBuilder: React.FC<LessonQuestionsBuilderProps> = ({
       const result = await translateSingleQuestionItem(snapshot, forcedFromLang || questionActiveLang);
       if (fromTabSwitch) {
         if (!result.hasTranslatableSource || !result.changed) return;
-        const previewMerged = mergeSafeArabicQuestionPatch(snapshot, snapshot, result.updated);
+        const previewMerged = mergeSafeTranslatedQuestionPatch(snapshot, snapshot, result.updated, result.targetLang);
         if (JSON.stringify(previewMerged) === JSON.stringify(snapshot)) return;
-        setTempQuestion((current: any) => mergeSafeArabicQuestionPatch(current, snapshot, result.updated));
-        showToast('تمت الترجمة إلى العربية بنجاح', 'success');
+        setTempQuestion((current: any) => mergeSafeTranslatedQuestionPatch(current, snapshot, result.updated, result.targetLang));
+        showToast(result.targetLang === 'en' ? 'Translated to English successfully' : 'تمت الترجمة إلى العربية بنجاح', 'success');
         return;
       }
 
@@ -164,8 +164,8 @@ export const LessonQuestionsBuilder: React.FC<LessonQuestionsBuilderProps> = ({
   const handleSwitchQuestionLang = (nextLang: 'ar' | 'en') => {
     const prevLang = questionActiveLang;
     setQuestionActiveLang(nextLang);
-    if (prevLang === 'en' && nextLang === 'ar' && autoTranslateEnabled && tempQuestion && questionNeedsTabAutoTranslate(tempQuestion)) {
-      void handleAutoTranslateQuestion('en', true);
+    if (prevLang !== nextLang && autoTranslateEnabled && tempQuestion && questionNeedsTabAutoTranslate(tempQuestion, nextLang)) {
+      void handleAutoTranslateQuestion(prevLang, true);
     }
   };
 
@@ -268,11 +268,10 @@ export const LessonQuestionsBuilder: React.FC<LessonQuestionsBuilderProps> = ({
       return;
     }
 
-    if (autoTranslateEnabled && questionNeedsArabicTranslation(working)) {
+    if (autoTranslateEnabled && questionNeedsAutoTranslation(working)) {
       try {
         setIsTranslatingQuestion(true);
-        const tr = await translateSingleQuestionItem(working, 'en');
-        working = tr.updated;
+        working = await autoTranslateQuestionForSave(working);
       } catch (err) {
         console.error('Auto-translate question on save failed:', err);
       } finally {

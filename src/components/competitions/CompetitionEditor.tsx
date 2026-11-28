@@ -12,7 +12,7 @@ import { validateExamQuestionForSave } from '@/lib/examQuestionValidation';
 import { autoTranslateQuestionsList } from '@/lib/excelAutoTranslate';
 import AutoTranslateToggle from '@/components/AutoTranslateToggle';
 import { getAutoTranslateEnabled } from '@/lib/autoTranslatePreference';
-import { questionNeedsArabicTranslation, translateSingleQuestionItem } from '@/lib/manualAutoTranslate';
+import { autoTranslateQuestionForSave, questionNeedsAutoTranslation } from '@/lib/manualAutoTranslate';
 import { competitionRequest, competitionError } from './api';
 import { competitionTypes, newCompetitionQuestion, normalizeCompetitionQuestion, questionForSave, competitionLocalDate, type CompetitionQuestion, type CompetitionOptions } from './authoring';
 import CompetitionQuestionImport from './CompetitionQuestionImport';
@@ -46,13 +46,13 @@ export default function CompetitionEditor() {
     if (!room || editing) return; setBusy(true); setError(''); setMessage('');
     try {
       let nextQuestions = questions;
-      if (getAutoTranslateEnabled() && questions.some(questionNeedsArabicTranslation)) {
+      if (getAutoTranslateEnabled() && questions.some(questionNeedsAutoTranslation)) {
         try {
           const translated = await Promise.all(
             questions.map(async (q) => {
-              if (!questionNeedsArabicTranslation(q)) return q;
-              const tr = await translateSingleQuestionItem(q, 'en');
-              return normalizeCompetitionQuestion(tr.updated);
+              if (!questionNeedsAutoTranslation(q)) return q;
+              const nextQ = await autoTranslateQuestionForSave(q);
+              return normalizeCompetitionQuestion(nextQ);
             }),
           );
           nextQuestions = translated;
@@ -71,10 +71,10 @@ export default function CompetitionEditor() {
   const commitQuestion = async () => {
     if (!editing) return;
     let draft = editing;
-    if (getAutoTranslateEnabled() && questionNeedsArabicTranslation(draft)) {
+    if (getAutoTranslateEnabled() && questionNeedsAutoTranslation(draft)) {
       try {
-        const tr = await translateSingleQuestionItem(draft, 'en');
-        draft = normalizeCompetitionQuestion(tr.updated);
+        const translated = await autoTranslateQuestionForSave(draft);
+        draft = normalizeCompetitionQuestion(translated);
       } catch {
         // Proceed with draft if translation fails.
       }
@@ -103,7 +103,7 @@ export default function CompetitionEditor() {
       if (snapshot !== JSON.stringify(current.current)) throw new Error(text('تغيرت الأسئلة أثناء قراءة الملف. أعد الاستيراد.', 'Questions changed while reading the file. Import again.'));
       const rawNext = metadata ? importCompetitionMetadata(workbook, current.current) : importCompetitionWorkbook(workbook, current.current, language);
       if (rawNext.length) {
-        setMessage(text('جارٍ ترجمة الأسئلة والميتا داتا تلقائياً للعربية...', 'Translating questions and metadata to Arabic automatically...'));
+        setMessage(text('جارٍ ترجمة الأسئلة والميتا داتا تلقائياً (عربي ⇄ إنجليزي)...', 'Translating questions and metadata automatically (AR ⇄ EN)...'));
       }
       const next = (await autoTranslateQuestionsList(rawNext)).map((q) => normalizeCompetitionQuestion(q));
       if (snapshot !== JSON.stringify(current.current)) throw new Error(text('تغيرت الأسئلة أثناء قراءة الملف. أعد الاستيراد.', 'Questions changed while reading the file. Import again.'));
