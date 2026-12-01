@@ -1,3 +1,4 @@
+import { getAutoTranslateEnabled } from '@/lib/autoTranslatePreference';
 import { applyQuestionMetadataRows } from '@/lib/questionMetadataExcel';
 import { metadataColumn } from '@/lib/lessonMetadataExcel';
 import {
@@ -98,8 +99,8 @@ const openAddModuleModal = () => {
     e.target.value = '';
     if (!file) return;
     try {
-      showToast(language === 'ar' ? 'جارٍ قراءة وترجمة الميتا داتا تلقائياً للعربية...' : 'Reading and translating metadata to Arabic...', 'info');
-      const imported = await importLessonMetadataFromExcelFile(file, currentModule.title);
+      showToast(language === 'ar' ? 'جارٍ قراءة ملف الميتا داتا...' : 'Reading metadata workbook...', 'info');
+      const imported = await importLessonMetadataFromExcelFile(file, currentModule.title, getAutoTranslateEnabled());
       if (latestMetadataModule.current !== currentModule) throw new Error(language === "ar" ? "تغير الموديول. أعد الاستيراد." : "The module changed. Import again.");
       setAvailableMetadata((prev: any) => mergeAvailableMetadata(prev, {
         domains: [imported.domain, imported.domainEn].filter(Boolean),
@@ -168,8 +169,9 @@ const openAddModuleModal = () => {
       const rows = XLSX.utils.sheet_to_json<any[]>(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: '' });
       const child = source === 'questions' && activeSubExamIndex !== null ? currentModule.subExams?.[activeSubExamIndex] : null;
       const target = child?.questions || currentModule[source] || [];
-      showToast(language === 'ar' ? 'جارٍ ترجمة الميتا داتا تلقائياً للعربية...' : 'Translating metadata to Arabic automatically...', 'info');
-      const imported = await autoTranslateQuestionsList(applyQuestionMetadataRows(rows, target));
+      if (getAutoTranslateEnabled()) showToast(language === 'ar' ? 'جارٍ ترجمة الميتا داتا تلقائياً للعربية...' : 'Translating metadata to Arabic automatically...', 'info');
+      const parsedMetadata = applyQuestionMetadataRows(rows, target);
+      const imported = getAutoTranslateEnabled() ? await autoTranslateQuestionsList(parsedMetadata) : parsedMetadata;
       if (latestMetadataModule.current !== currentModule) throw new Error(language === 'ar' ? 'تغير الموديول. أعد الاستيراد.' : 'The module changed. Import again.');
       setCurrentModule((prev: any) => {
         const live = child ? prev.subExams?.[activeSubExamIndex!]?.questions || [] : prev[source] || [];

@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const ts = require('typescript');
 const XLSX = require('xlsx');
+const { performance } = require('node:perf_hooks');
 
 require.extensions['.ts'] = (module, filename) => {
   const originalRequire = module.require.bind(module);
@@ -27,11 +28,29 @@ const {
   autoTranslateLessonWorkbook,
   autoTranslateSkillMetadata,
   importLessonMetadataFromExcelFile,
+  disambiguateTranslatedOptions,
 } = require('../../src/lib/excelAutoTranslate.ts');
 const {
   importLessonSlides,
   handleFullLessonExcelImport,
+  extractHtmlTablesToPipeText,
 } = require('../../src/lib/slidesExcelWorkbook.ts');
+const { AUTO_TRANSLATE_STORAGE_KEY } = require('../../src/lib/autoTranslatePreference.ts');
+
+function translationWindow(enabled) {
+  return { confirm: () => true, localStorage: { getItem: key => key === AUTO_TRANSLATE_STORAGE_KEY && enabled ? 'true' : null } };
+}
+
+test('option disambiguation and table extraction stay bounded on long whitespace and incomplete tags', () => {
+  const start = performance.now();
+  const shared = 'prefix' + ' '.repeat(60000) + 'word end';
+  const result = disambiguateTranslatedOptions(['Point Q', 'Point S'], [shared, shared]);
+  assert.ok(result[0].endsWith('word Q'));
+  assert.ok(result[1].endsWith('word S'));
+  const extracted = extractHtmlTablesToPipeText('<table><tr><td>' + '<'.repeat(60000) + '</td></tr></table>');
+  assert.equal(extracted.tablePipe, '<'.repeat(60000));
+  assert.ok(performance.now() - start < 1000);
+});
 const { resolveSingleCorrectOptionIndex } = require('../../src/lib/answerEvaluation.ts');
 const {
   importModuleQuestions,
@@ -102,7 +121,7 @@ test('translateBatch chunks large batches (>45 items) and splits oversized HTML 
   assert.ok(translatedHtml.includes('$x_150$'));
 }));
 
-test('autoTranslateLessonMetadata and importLessonMetadataFromExcelFile translate English sheets while preserving codes and existing Arabic', withMockTranslateFetch(async () => {
+test('metadata import preserves original text by default and translates only with explicit opt-in', withMockTranslateFetch(async (_t, calls) => {
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([
     ['Lesson Title (En)', 'Domain (En)', 'Standard (En)', 'Indicator (En)', 'Learning Outcome (En)', 'Summary (En)'],
@@ -111,7 +130,11 @@ test('autoTranslateLessonMetadata and importLessonMetadataFromExcelFile translat
   const buf = XLSX.write(wb, { type: 'array', bookType: 'xlsx' });
   const mockFile = { arrayBuffer: async () => buf };
 
-  const md = await importLessonMetadataFromExcelFile(mockFile);
+  const original = await importLessonMetadataFromExcelFile(mockFile);
+  assert.equal(original.titleEn, 'Pythagorean Theorem');
+  assert.equal(original.title, 'Pythagorean Theorem');
+  assert.equal(calls.length, 0);
+  const md = await importLessonMetadataFromExcelFile(mockFile, '', true);
   assert.equal(md.titleEn, 'Pythagorean Theorem');
   assert.ok(md.title.includes('عربي[Pythagorean Theorem]'));
   assert.equal(md.domainEn, 'Geometry');
@@ -156,7 +179,7 @@ test('importLessonSlides supports Table (En)-only sheets and handleFullLessonExc
 
   let lessonState = { title: 'Physics Lesson', slides: [] };
   const originalWindow = globalThis.window;
-  globalThis.window = { confirm: () => true };
+  globalThis.window = translationWindow(true);
   try {
     await importLessonSlides(
       { target: { files: [{ name: 'slides.xlsx', arrayBuffer: async () => slidesBuf }], value: 'slides.xlsx' } },
@@ -250,7 +273,7 @@ test('autoTranslateQuestionsList & importModuleQuestions translate MCQ, TRUE_FAL
   const qBuf = XLSX.write(qWb, { type: 'array', bookType: 'xlsx' });
   let mod = { questions: [] };
   const originalWindow = globalThis.window;
-  globalThis.window = { confirm: () => true };
+  globalThis.window = translationWindow(true);
   try {
     await importModuleQuestions(
       { target: { files: [{ arrayBuffer: async () => qBuf }], value: 'q.xlsx' } },

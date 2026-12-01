@@ -14,7 +14,7 @@ async function prepareAdminContext(page: Page, role: 'SUPER_ADMIN' | 'SCHOOL_ADM
     localStorage.setItem(`${tokenKey}_token_expires_at`, String(Date.now() + 86_400_000));
     localStorage.setItem(`${tokenKey}_user`, JSON.stringify(user));
     localStorage.setItem('lms_lang', lang);
-    localStorage.setItem('klevro_auto_translate_manual', 'true');
+    localStorage.setItem('klevro_auto_translate_manual_v2', 'true');
   }, { tokenKey, user, lang });
 
   await page.route('https://fonts.googleapis.com/**', (route) => route.abort());
@@ -29,11 +29,12 @@ async function assertToggleSwitches(page: Page, index = 0) {
 
   await toggle.click();
   await expect(toggle).toHaveAttribute('aria-checked', 'false');
-  expect(await page.evaluate(() => localStorage.getItem('klevro_auto_translate_manual'))).toBe('false');
+  expect(await page.evaluate(() => localStorage.getItem('klevro_auto_translate_manual_v2'))).toBe('false');
 
+  page.once('dialog', dialog => dialog.accept());
   await toggle.click();
   await expect(toggle).toHaveAttribute('aria-checked', 'true');
-  expect(await page.evaluate(() => localStorage.getItem('klevro_auto_translate_manual'))).toBe('true');
+  expect(await page.evaluate(() => localStorage.getItem('klevro_auto_translate_manual_v2'))).toBe('true');
 }
 
 test.describe('Live /api/translate end-to-end verification', () => {
@@ -241,6 +242,7 @@ for (const role of ['SUPER_ADMIN', 'SCHOOL_ADMIN'] as const) {
     expect(ARABIC_RE.test(secondArabicText)).toBe(false);
 
     // Re-enable toggle, add an Arabic slide, switch to English (EN), and verify AR -> EN auto-translation + formatting sync.
+    page.once('dialog', dialog => dialog.accept());
     await modalToggle.click();
     await expect(modalToggle).toHaveAttribute('aria-checked', 'true');
 

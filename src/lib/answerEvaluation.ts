@@ -47,7 +47,7 @@ export const normalizeAnswerGlobal = (value: any) => {
 export const stripHtmlAndNormalize = (str: any): string => {
   if (str === null || str === undefined) return '';
   return String(str)
-    .replace(/<[^>]*>/g, '')
+    .replace(/<[^<>]*>/g, '')
     .replace(/&nbsp;/g, ' ')
     .replace(/&amp;/g, '&')
     .replace(/&lt;/g, '<')

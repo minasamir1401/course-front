@@ -1,4 +1,5 @@
 import { translateBatch } from './translationService';
+import { htmlBlockRanges, replaceHtmlBlocks, stripMathHtml } from './htmlBlocks';
 
 export type ExcelTranslationKind = 'content' | 'metadata';
 export type ExcelTranslationDirection = 'en-to-ar' | 'ar-to-en';
@@ -7,7 +8,7 @@ const ARABIC_CHAR_RE = /[\u0600-\u06FF]/;
 const ARABIC_LETTER_RE = /[\u0621-\u064A\u0671-\u06D3]/;
 const LATIN_CHAR_RE = /[A-Za-z]/;
 const INLINE_TABLE_BLOCK_RE = /(\[TABLE\][\s\S]*?\[\/TABLE\])/gi;
-const MIXED_HTML_BLOCK_RE = /(<(?:p|div|li|td|th|h[1-6])\b[^>]*>[\s\S]*?<\/(?:p|div|li|td|th|h[1-6])>)/gi;
+const htmlBlocks = (html: string) => htmlBlockRanges(html).map(({ start, end }) => html.slice(start, end));
 
 const INTERACTIVE_OBJECT_KEYS = ['front', 'back', 'text', 'label', 'title', 'left', 'right', 'word', 'clue', 'question'] as const;
 
@@ -65,10 +66,9 @@ const LESSON_METADATA_LIST_FIELDS: ReadonlyArray<readonly [string, string, Excel
 
 function stripMarkupAndMath(value: unknown): string {
   if (typeof value !== 'string') return '';
-  return value
-    .replace(/<math\b[^>]*>[\s\S]*?<\/math>/gi, ' ')
-    .replace(/<img\b[^>]*>/gi, ' ')
-    .replace(/<[^>]+>/g, ' ')
+  return stripMathHtml(value)
+    .replace(/<img\b[^<>]*>/gi, ' ')
+    .replace(/<[^<>]+>/g, ' ')
     .replace(/\$\$[\s\S]*?\$\$/g, ' ')
     .replace(/\\begin\{[^}]+\}[\s\S]*?\\end\{[^}]+\}/g, ' ')
     .replace(/\\\[[\s\S]+?\\\]/g, ' ')
@@ -88,7 +88,7 @@ export function hasArabicVisibleText(value: unknown): boolean {
 
 export function hasMixedEnglishHtmlBlocks(value: unknown, kind: ExcelTranslationKind = 'content'): value is string {
   if (typeof value !== 'string' || !hasArabicVisibleText(value)) return false;
-  const blocks = value.match(MIXED_HTML_BLOCK_RE);
+  const blocks = htmlBlocks(value);
   if (!blocks || blocks.length < 2) return false;
   return blocks.some((block) => isEnglishWithoutArabic(block, kind));
 }
@@ -105,7 +105,7 @@ export function hasMixedArabicHtmlBlocks(value: unknown, kind: ExcelTranslationK
   if (typeof value !== 'string' || !hasArabicVisibleText(value)) return false;
   const plain = stripMarkupAndMath(value);
   if (!LATIN_CHAR_RE.test(plain)) return false;
-  const blocks = value.match(MIXED_HTML_BLOCK_RE);
+  const blocks = htmlBlocks(value);
   if (!blocks || blocks.length < 2) return false;
   return blocks.some((block) => isArabicWithoutEnglish(block, kind));
 }
@@ -273,7 +273,8 @@ export function disambiguateTranslatedOptions(rawOpts: string[], translatedOpts:
     if (suffixTokens.every(Boolean) && new Set(suffixTokens.map((t) => t.toLowerCase())).size === indices.length) {
       const candidate = indices.map((i, k) => {
         const cur = String(next[i] ?? '').trim();
-        const replaced = cur.replace(/\s+\S+$/, ` ${suffixTokens[k]}`);
+        const finalWord = cur.search(/\s(?=\S+$)/);
+        const replaced = finalWord < 0 ? cur : `${cur.slice(0, finalWord).trimEnd()} ${suffixTokens[k]}`;
         return replaced !== cur ? replaced : `${cur} (${suffixTokens[k]})`;
       });
       if (new Set(candidate.map(norm)).size === indices.length) {
@@ -339,7 +340,7 @@ class TranslationCollector {
       return;
     }
     if (this.isMixedHtml(text, kind, direction)) {
-      const blocks = text.match(MIXED_HTML_BLOCK_RE) || [];
+      const blocks = htmlBlocks(text) || [];
       for (const block of blocks) {
         if (this.isMixedBlockMatch(block, kind, direction)) {
           this.queues[direction][kind].add(block);
@@ -413,7 +414,7 @@ class TranslationCollector {
       });
     }
     if (this.isMixedHtml(text, kind, direction)) {
-      return text.replace(MIXED_HTML_BLOCK_RE, (block) => (
+      return replaceHtmlBlocks(text, (block) => (
         this.isMixedBlockMatch(block, kind, direction) ? (this.maps[direction][kind].get(block) ?? block) : block
       ));
     }
@@ -1151,7 +1152,7 @@ export function mergeTranslatedQuestionMetadata(liveQuestions: any[], translated
   });
 }
 
-export async function importLessonMetadataFromExcelFile(file: File, title = ''): Promise<Record<string, any>> {
+export async function importLessonMetadataFromExcelFile(file: File, title = '', translate = false): Promise<Record<string, any>> {
   const [XLSX, { parseLessonMetadataRows }] = await Promise.all([
     import('xlsx'),
     import('./lessonMetadataExcel'),
@@ -1164,5 +1165,5 @@ export async function importLessonMetadataFromExcelFile(file: File, title = ''):
     throw new Error('الملف فارغ أو لا يحتوي على صفوف بيانات / File is empty or does not contain data rows');
   }
   const parsed = parseLessonMetadataRows(rows, title);
-  return autoTranslateLessonMetadata(parsed);
+  return translate ? autoTranslateLessonMetadata(parsed) : parsed;
 }

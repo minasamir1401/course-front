@@ -102,10 +102,10 @@ export default function CompetitionEditor() {
       const workbook = XLSX.read(await upload.arrayBuffer(), { type: 'array' });
       if (snapshot !== JSON.stringify(current.current)) throw new Error(text('تغيرت الأسئلة أثناء قراءة الملف. أعد الاستيراد.', 'Questions changed while reading the file. Import again.'));
       const rawNext = metadata ? importCompetitionMetadata(workbook, current.current) : importCompetitionWorkbook(workbook, current.current, language);
-      if (rawNext.length) {
+      if (rawNext.length && getAutoTranslateEnabled()) {
         setMessage(text('جارٍ ترجمة الأسئلة والميتا داتا تلقائياً (عربي ⇄ إنجليزي)...', 'Translating questions and metadata automatically (AR ⇄ EN)...'));
       }
-      const next = (await autoTranslateQuestionsList(rawNext)).map((q) => normalizeCompetitionQuestion(q));
+      const next = (getAutoTranslateEnabled() ? await autoTranslateQuestionsList(rawNext) : rawNext).map((q) => normalizeCompetitionQuestion(q));
       if (snapshot !== JSON.stringify(current.current)) throw new Error(text('تغيرت الأسئلة أثناء قراءة الملف. أعد الاستيراد.', 'Questions changed while reading the file. Import again.'));
       changeQuestions(next); setMessage(text('تم تطبيق الملف في المحرر. راجع الأسئلة ثم احفظ المسابقة.', 'Workbook applied in the editor. Review the questions, then save the competition.'));
     } catch (e) { setError((e as Error).message); } finally { setBusy(false); }

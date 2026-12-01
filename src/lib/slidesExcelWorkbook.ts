@@ -1,3 +1,4 @@
+import { getAutoTranslateEnabled } from './autoTranslatePreference';
 import * as XLSX from 'xlsx';
 import { buildMasterReferenceGuideRows } from './excelReferenceGuide';
 import { questionExportRows, questionTemplateRows, planQuestionImport } from './questionExcelSync';
@@ -56,7 +57,7 @@ const decodeBasicEntities = (str: string) =>
     .replace(/&gt;/gi, '>')
     .replace(/&quot;/gi, '"');
 
-const stripTags = (html: string) => decodeBasicEntities(String(html || '').replace(/<[^>]*>/g, ' ')).replace(/\s+/g, ' ').trim();
+const stripTags = (html: string) => decodeBasicEntities(String(html || '').replace(/<[^<>]*>/g, ' ')).replace(/\s+/g, ' ').trim();
 
 export function pipeTextToHtmlTable(pipeText: string): string {
   const raw = String(pipeText || '').trim();
@@ -1073,7 +1074,7 @@ export async function importLessonSlides(
       }
 
       const newPlan = readSlidesImport(wb, [], false, language, true);
-      if (newPlan.slides.length) {
+      if (newPlan.slides.length && getAutoTranslateEnabled()) {
         showToast?.(language === 'ar' ? 'جارٍ ترجمة الشرائح تلقائياً للعربية...' : 'Translating slides to Arabic automatically...', 'info');
         newPlan.slides = await autoTranslateSlidesList(newPlan.slides);
       }
@@ -1107,7 +1108,7 @@ export async function importLessonSlides(
       : `Slides import preview: ${plan.added} added, ${plan.updated} updated, ${plan.deletedIds.length} deleted, ${plan.unchanged} unchanged.\nApply changes?`;
     if (typeof window !== 'undefined' && typeof window.confirm === 'function' && !window.confirm(summary)) return;
     let importedSlides = plan.slides;
-    if (importedSlides.length) {
+    if (importedSlides.length && getAutoTranslateEnabled()) {
       showToast?.(language === 'ar' ? 'جارٍ ترجمة الشرائح تلقائياً للعربية...' : 'Translating slides to Arabic automatically...', 'info');
       importedSlides = await autoTranslateSlidesList(importedSlides);
     }
@@ -1405,11 +1406,11 @@ export async function handleFullLessonExcelImport(
       }
       showToast?.(
         language === 'ar'
-          ? 'جارٍ ترجمة بيانات الدرس والشرائح والأسئلة تلقائياً للعربية...'
-          : 'Translating lesson metadata, slides, and questions to Arabic...',
+          ? 'جارٍ تجهيز بيانات الدرس والشرائح والأسئلة...'
+          : 'Preparing lesson metadata, slides, and questions...',
         'info',
       );
-      const translatedNewLesson = await autoTranslateLessonWorkbook(asNewLesson);
+      const translatedNewLesson = getAutoTranslateEnabled() ? await autoTranslateLessonWorkbook(asNewLesson) : asNewLesson;
       applyLesson({
         ...translatedNewLesson,
         id: undefined,
@@ -1431,11 +1432,11 @@ export async function handleFullLessonExcelImport(
     const nextLesson = importFullLessonWorkbook(wb, baseLesson, language, file.name);
     showToast?.(
       language === 'ar'
-        ? 'جارٍ ترجمة بيانات الدرس والشرائح والأسئلة تلقائياً للعربية...'
-        : 'Translating lesson metadata, slides, and questions to Arabic...',
+        ? 'جارٍ تجهيز بيانات الدرس والشرائح والأسئلة...'
+        : 'Preparing lesson metadata, slides, and questions...',
       'info',
     );
-    const translatedLesson = await autoTranslateLessonWorkbook(nextLesson);
+    const translatedLesson = getAutoTranslateEnabled() ? await autoTranslateLessonWorkbook(nextLesson) : nextLesson;
     applyLesson(translatedLesson);
     showToast?.(
       language === 'ar'

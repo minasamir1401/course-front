@@ -1,3 +1,4 @@
+import { getAutoTranslateEnabled } from '@/lib/autoTranslatePreference';
 import { useState } from 'react';
 import { apiFetch, API_URL } from '@/lib/api';
 
@@ -116,6 +117,7 @@ export const useLessons = (props: { clusterId: string | null; language: string; 
       const token = getSuperToken();
       const formData = new FormData();
       formData.append("file", file);
+      formData.append("autoTranslate", String(getAutoTranslateEnabled()));
 
       const res = await apiFetch(`${API_URL}/skills-hub/lessons/${targetLessonId}/upload-excel`, {
         method: 'POST',

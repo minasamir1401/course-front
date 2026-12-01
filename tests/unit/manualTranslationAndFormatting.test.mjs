@@ -29,12 +29,12 @@ function loadTs(file, mocks = {}) {
     },
   }).outputText;
   const module = { exports: {} };
-  const dependencies = (name) => (name in mocks ? mocks[name] : name.endsWith('.css') ? {} : require(name));
+  const dependencies = (name) => (name in mocks ? mocks[name] : name === './htmlBlocks' ? loadTs('../../src/lib/htmlBlocks.ts') : name.endsWith('.css') ? {} : require(name));
   vm.runInThisContext('(function(require,module,exports){' + code + '\n})')(dependencies, module, module.exports);
   return module.exports;
 }
 
-test('autoTranslatePreference defaults to true, persists toggles, and dispatches change events', () => {
+test('autoTranslatePreference requires explicit consent, persists toggles, and dispatches change events', () => {
   const storage = createStorage();
   const dispatched = [];
   const prevWindow = globalThis.window;
@@ -58,7 +58,11 @@ test('autoTranslatePreference defaults to true, persists toggles, and dispatches
 
   try {
     const pref = loadTs('../../src/lib/autoTranslatePreference.ts');
-    assert.equal(pref.getAutoTranslateEnabled(), true);
+    assert.equal(pref.getAutoTranslateEnabled(), false);
+    storage.setItem('klevro_auto_translate_manual', 'true');
+    assert.equal(pref.getAutoTranslateEnabled(), false);
+    storage.setItem(pref.AUTO_TRANSLATE_STORAGE_KEY, 'unexpected');
+    assert.equal(pref.getAutoTranslateEnabled(), false);
     pref.setAutoTranslateEnabled(false);
     assert.equal(pref.getAutoTranslateEnabled(), false);
     pref.setAutoTranslateEnabled(true);
@@ -75,6 +79,136 @@ test('autoTranslatePreference defaults to true, persists toggles, and dispatches
     globalThis.localStorage = prevStorage;
     globalThis.CustomEvent = prevCustomEvent;
   }
+});
+
+test('clearing storage in another tab switches an already-open translation toggle off', () => {
+  const previousWindow = globalThis.window;
+  const listeners = new Map();
+  const state = [];
+  let enabled = true;
+  globalThis.window = { addEventListener: (name, callback) => listeners.set(name, callback), removeEventListener: () => {} };
+  try {
+    const toggle = loadTs('../../src/components/AutoTranslateToggle.tsx', {
+      react: { useState: initial => [typeof initial === 'function' ? initial() : initial, value => state.push(value)], useEffect: effect => effect() },
+      'lucide-react': {},
+      '@/lib/autoTranslatePreference': {
+        AUTO_TRANSLATE_EVENT: 'translation-change', AUTO_TRANSLATE_STORAGE_KEY: 'consent-key',
+        getAutoTranslateEnabled: () => enabled, setAutoTranslateEnabled: () => {},
+      },
+    });
+    toggle.useAutoTranslatePreference();
+    assert.equal(state.at(-1), true);
+    enabled = false;
+    listeners.get('storage')({ key: null });
+    assert.equal(state.at(-1), false);
+  } finally { globalThis.window = previousWindow; }
+});
+
+test('translation consent discloses both the primary and fallback provider before enabling', () => {
+  const previousWindow = globalThis.window;
+  const prompts = [], changes = [];
+  globalThis.window = { confirm: message => { prompts.push(message); return false; } };
+  try {
+    const { AutoTranslateToggle } = loadTs('../../src/components/AutoTranslateToggle.tsx', {
+      react: { useState: initial => [typeof initial === 'function' ? initial() : initial, () => {}], useEffect: () => {} },
+      'lucide-react': {},
+      '@/lib/autoTranslatePreference': { getAutoTranslateEnabled: () => false, setAutoTranslateEnabled: value => changes.push(value) },
+    });
+    for (const language of ['ar', 'en']) {
+      const button = AutoTranslateToggle({ language });
+      assert.match(button.props.title, /Google/);
+      assert.match(button.props.title, /MyMemory/);
+      button.props.onClick();
+    }
+    assert.equal(prompts.length, 2);
+    assert.ok(prompts.every(message => message.includes('Google') && message.includes('MyMemory')));
+    assert.deepEqual(changes, []);
+  } finally { globalThis.window = previousWindow; }
+});
+
+test('bulk course import sends explicit translation consent and displays the captured upload state', async () => {
+  const originalTimeout = globalThis.setTimeout;
+  globalThis.setTimeout = () => 0;
+  try {
+    for (const language of ['ar', 'en']) for (const enabled of [false, true]) {
+      let currentPreference = enabled;
+      let cursor = 0, finishRequest;
+      const values = [], requests = [];
+      const react = {
+        useState(initial) {
+          const index = cursor++;
+          if (!(index in values)) values[index] = typeof initial === 'function' ? initial() : initial;
+          return [values[index], value => { values[index] = typeof value === 'function' ? value(values[index]) : value; }];
+        },
+        useRef: () => ({ current: null }),
+      };
+      const modal = loadTs('../../src/components/modals/ImportExcelModal.tsx', {
+        react, 'lucide-react': {},
+        '@/contexts/LanguageContext': { useLanguage: () => ({ language }) },
+        '@/lib/autoTranslatePreference': { getAutoTranslateEnabled: () => currentPreference },
+        '@/components/AutoTranslateToggle': { AutoTranslateToggle: 'translation-switch', useAutoTranslatePreference: () => [currentPreference, () => {}] },
+        '@/lib/api': { API_URL: '/api', apiFetch: (url, init) => { requests.push({ url, init }); return new Promise(resolve => { finishRequest = resolve; }); } },
+      }).default;
+      const render = () => { cursor = 0; return modal({ isOpen: true, onClose: () => {}, onSuccess: () => {} }); };
+      const nodes = node => !node || typeof node !== 'object' ? []
+        : Array.isArray(node) ? node.flatMap(nodes) : [node, ...nodes(node.props?.children)];
+      const text = node => typeof node === 'string' ? node : Array.isArray(node) ? node.map(text).join('') : node && typeof node === 'object' ? text(node.props?.children) : '';
+      let tree = render();
+      const file = new File(['synthetic workbook'], 'synthetic.xlsx');
+      nodes(tree).find(node => node.type === 'input').props.onChange({ target: { files: [file], value: 'synthetic.xlsx' } });
+      tree = render();
+      const upload = nodes(tree).find(node => node.type === 'button' && /بدء الاستيراد|Start Import/.test(text(node)));
+      const pending = upload.props.onClick();
+      assert.equal(requests.length, 1);
+      assert.equal(requests[0].url, '/api/school/import/excel');
+      assert.equal(requests[0].init.body.get('autoTranslate'), String(enabled));
+      assert.equal(requests[0].init.body.get('file').name, 'synthetic.xlsx');
+      assert.equal(requests[0].init.headers?.Authorization, undefined);
+      currentPreference = !enabled; // A different tab changes the preference mid-upload.
+      tree = render();
+      assert.equal(nodes(tree).find(node => node.type === 'fieldset').props.disabled, true);
+      const progress = nodes(tree).find(node => node.type === 'button' && node.props.disabled && /جارٍ الاستيراد|Importing/.test(text(node)));
+      assert.ok(progress);
+      assert.equal(/والترجمة|Translating/.test(text(progress)), enabled);
+      assert.equal(/قد يُرسل النص|text may be sent/.test(text(tree)), enabled);
+      finishRequest({ ok: true, json: async () => ({ message: 'Synthetic import complete' }) });
+      await pending;
+    }
+  } finally { globalThis.setTimeout = originalTimeout; }
+});
+
+test('Excel question import leaves text unchanged without consent and translates only after opt-in', async () => {
+  const previousWindow = globalThis.window;
+  globalThis.window = { confirm: () => true };
+  try {
+    for (const enabled of [false, true]) {
+      let translations = 0;
+      const question = { id: 'synthetic', text: 'Keep this original question', correctAnswer: 'A' };
+      let currentModule = { questions: [] };
+      const book = { SheetNames: ['Questions'], Sheets: { Questions: {} } };
+      const importer = loadTs('../../src/lib/questionExcelWorkbook.ts', {
+        xlsx: { read: () => book, utils: { sheet_to_json: () => [] } },
+        './autoTranslatePreference': { getAutoTranslateEnabled: () => enabled },
+        './excelReferenceGuide': {},
+        './questionExcelSync': { planQuestionImport: () => ({ questions: [question], added: 1, updated: 0, unchanged: 0, deletedIds: [] }) },
+        './excelAutoTranslate': { autoTranslateQuestionsList: async items => { translations++; return items.map(item => ({ ...item, text: 'Explicit translated text' })); } },
+      });
+      await importer.importModuleQuestions({ target: { files: [{ arrayBuffer: async () => new ArrayBuffer(0) }], value: '' } }, null, 'questions', () => ({
+        currentModule, language: 'en', showToast: () => {}, setCurrentModule: update => { currentModule = update(currentModule); },
+      }), false);
+      assert.equal(translations, enabled ? 1 : 0);
+      assert.equal(currentModule.questions[0].text, enabled ? 'Explicit translated text' : question.text);
+      assert.equal(currentModule.questions[0].correctAnswer, 'A');
+    }
+  } finally { globalThis.window = previousWindow; }
+});
+
+test('translation HTML scanning preserves text and bounds repeated malformed markup', () => {
+  const blocks = loadTs('../../src/lib/htmlBlocks.ts');
+  assert.equal(blocks.stripMathHtml('قبل<math><mtext>تعبير</mtext></math>بعد'), 'قبل بعد');
+  assert.equal(blocks.stripMathHtml('<math>'.repeat(20000)), '<math>'.repeat(20000));
+  assert.deepEqual(blocks.htmlBlockRanges('<p>'.repeat(40000)), []);
+  assert.equal(blocks.replaceHtmlBlocks('<div><p>English</p><p>عربي</p></div>', block => block.replace('English', 'ترجمة')), '<div><p>ترجمة</p><p>عربي</p></div>');
 });
 
 test('detectSlideLanguage ignores default placeholder Arabic titles when slide body is English', () => {

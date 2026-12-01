@@ -1,4 +1,5 @@
 "use client";
+import { getAutoTranslateEnabled } from '@/lib/autoTranslatePreference';
 import ActivityEditorModal from "./ActivityEditorModal";
 import { downloadSkillTemplate, downloadSkillMetadataTemplate, readSkillMetadata } from '@/lib/skillExcel';
 
@@ -289,8 +290,8 @@ export default function EditSchoolSkillClusterPage() {
     const file = e.target.files?.[0]; if (!file || !lesson) return;
     try {
       const parsedMetadata = await readSkillMetadata(file);
-      showToast(language === 'ar' ? 'جارٍ ترجمة المعايير تلقائياً للعربية...' : 'Translating standards to Arabic automatically...', 'info');
-      const translatedMetadata = await autoTranslateSkillMetadata(parsedMetadata);
+      if (getAutoTranslateEnabled()) showToast(language === 'ar' ? 'جارٍ ترجمة المعايير تلقائياً للعربية...' : 'Translating standards to Arabic automatically...', 'info');
+      const translatedMetadata = getAutoTranslateEnabled() ? await autoTranslateSkillMetadata(parsedMetadata) : parsedMetadata;
       const metadata = { ...getLessonMetadata(lesson), ...translatedMetadata };
       const res = await apiFetch(`${API_URL}/skills-hub/lessons/${lesson.id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ metadata }) });
       if (!res.ok) throw new Error((await res.json()).error || 'Import failed');
