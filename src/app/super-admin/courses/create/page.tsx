@@ -1,4 +1,5 @@
 "use client";
+import { getAutoTranslateEnabled } from '@/lib/autoTranslatePreference';
 import { importLessonMetadataFromExcelFile } from "@/lib/excelAutoTranslate";
 import { buildQuestionWorkbook, importModuleQuestions } from '@/lib/questionExcelWorkbook';
 import { buildCourseMetadataTemplateRows } from '@/lib/examExcelTemplates';
@@ -602,8 +603,8 @@ export default function CreateCoursePage() {
     if (!file) return;
 
     try {
-      showToast(language === 'ar' ? 'جارٍ قراءة وترجمة الميتا داتا تلقائياً للعربية...' : 'Reading and translating metadata to Arabic...', 'info');
-      const metadata = await importLessonMetadataFromExcelFile(file, currentLesson.title);
+      showToast(language === 'ar' ? 'جارٍ قراءة ملف الميتا داتا...' : 'Reading metadata workbook...', 'info');
+      const metadata = await importLessonMetadataFromExcelFile(file, currentLesson.title, getAutoTranslateEnabled());
       setCurrentLesson((prev: any) => ({ ...prev, ...metadata }));
       showToast(t('courseCreate.excelMetadataSuccess') || "Standards, indicator and domain successfully imported from Excel", "success");
     } catch (err: any) {

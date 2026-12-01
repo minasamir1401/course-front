@@ -1,3 +1,4 @@
+import { getAutoTranslateEnabled } from './autoTranslatePreference';
 import * as XLSX from 'xlsx';
 import { buildMasterReferenceGuideRows } from './excelReferenceGuide';
 import { planQuestionImport, questionExportRows, questionTemplateRows } from './questionExcelSync';
@@ -135,7 +136,7 @@ export async function importModuleQuestions(
       : `Import preview: ${plan.added} added, ${plan.updated} updated, ${plan.deletedIds.length} deleted, ${plan.unchanged} unchanged.\nApply these changes?`);
     if (!window.confirm(summary)) return;
     let importedQuestions = plan.questions;
-    if (importedQuestions.length) {
+    if (importedQuestions.length && getAutoTranslateEnabled()) {
       showToast(language === 'ar' ? 'جارٍ ترجمة الأسئلة تلقائياً للعربية...' : 'Translating questions to Arabic automatically...', 'info');
       importedQuestions = await autoTranslateQuestionsList(importedQuestions);
     }

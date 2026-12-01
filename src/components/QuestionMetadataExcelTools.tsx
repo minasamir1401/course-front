@@ -1,5 +1,6 @@
 'use client';
 
+import { getAutoTranslateEnabled } from '@/lib/autoTranslatePreference';
 import { useEffect, useRef } from 'react';
 import { Download, Upload } from 'lucide-react';
 import * as XLSX from 'xlsx';
@@ -29,8 +30,8 @@ export default function QuestionMetadataExcelTools({ questions, scope, language,
       if (current.disabled || current.scope !== start.scope || JSON.stringify(current.questions) !== snapshot) throw new Error(ar ? 'تغيرت القائمة أثناء قراءة الملف. أعد الاستيراد.' : 'The list changed while reading. Import again.');
       const sheet = book.Sheets.Metadata || book.Sheets[book.SheetNames[0]];
       const parsedUpdated = applyQuestionMetadataRows(XLSX.utils.sheet_to_json<unknown[]>(sheet, { header: 1, defval: '' }), current.questions);
-      showToast(ar ? 'جارٍ ترجمة الميتا داتا تلقائياً للعربية...' : 'Translating metadata to Arabic automatically...', 'info');
-      const updated = await autoTranslateQuestionsList(parsedUpdated);
+      if (getAutoTranslateEnabled()) showToast(ar ? 'جارٍ ترجمة الميتا داتا تلقائياً للعربية...' : 'Translating metadata to Arabic automatically...', 'info');
+      const updated = getAutoTranslateEnabled() ? await autoTranslateQuestionsList(parsedUpdated) : parsedUpdated;
       if (!mounted.current || latest.current.disabled || latest.current.scope !== start.scope || JSON.stringify(latest.current.questions) !== snapshot) {
         throw new Error(ar ? 'تغيرت القائمة أثناء الترجمة. أعد الاستيراد.' : 'The list changed while translating. Import again.');
       }

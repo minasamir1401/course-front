@@ -42,6 +42,8 @@ const labels: Record<string, [string, string]> = {
   delete: ['حذف', 'Deleted'],
   restore: ['استرجاع', 'Restored'],
   import: ['استيراد', 'Import'],
+  translation: ['حفظ مع ترجمة', 'Save with translation'],
+  import_translation: ['استيراد مع ترجمة', 'Import with translation'],
   system: ['عملية نظام أو تعديل مباشر', 'System or direct write'],
   Course: ['الكورس', 'Course'],
   Lesson: ['درس', 'Lesson'],

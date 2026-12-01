@@ -1,14 +1,14 @@
-export const AUTO_TRANSLATE_STORAGE_KEY = 'klevro_auto_translate_manual';
+// A new consent version requires an explicit choice after the provider disclosure.
+export const AUTO_TRANSLATE_STORAGE_KEY = 'klevro_auto_translate_manual_v2';
 export const AUTO_TRANSLATE_EVENT = 'klevro:auto-translate-change';
 
 export function getAutoTranslateEnabled(): boolean {
   try {
-    if (typeof window === 'undefined' || !window.localStorage) return true;
+    if (typeof window === 'undefined' || !window.localStorage) return false;
     const raw = window.localStorage.getItem(AUTO_TRANSLATE_STORAGE_KEY);
-    if (raw === null || raw === '') return true;
-    return raw !== 'false' && raw !== '0';
+    return raw === 'true';
   } catch {
-    return true;
+    return false;
   }
 }
 

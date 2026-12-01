@@ -20,7 +20,7 @@ export function useAutoTranslatePreference(): [boolean, (next: boolean) => void]
       setEnabled(typeof detail === "boolean" ? detail : getAutoTranslateEnabled());
     };
     const handleStorage = (event: StorageEvent) => {
-      if (event.key === AUTO_TRANSLATE_STORAGE_KEY) {
+      if (event.key === null || event.key === AUTO_TRANSLATE_STORAGE_KEY) {
         setEnabled(getAutoTranslateEnabled());
       }
     };
@@ -60,11 +60,16 @@ export const AutoTranslateToggle: React.FC<AutoTranslateToggleProps> = ({
       type="button"
       role="switch"
       aria-checked={enabled}
-      onClick={() => setEnabled(!enabled)}
+      onClick={() => {
+        if (!enabled && !window.confirm(isAr
+          ? "تفعيل الترجمة سيرسل النص، بما فيه أسئلة الامتحان وإجاباتها، إلى Google، وقد يُرسل إلى MyMemory كخدمة بديلة عند تعذّر الترجمة. ده بيحصل أثناء التعديل والحفظ والاستيراد. هل تريد التفعيل؟"
+          : "Enabling translation sends text, including exam questions and answers, to Google and may send it to MyMemory as a fallback. This applies while editing, saving, and importing. Enable it?")) return;
+        setEnabled(!enabled);
+      }}
       title={
         isAr
-          ? "ترجمة المحتوى تلقائياً في الاتجاهين (من الإنجليزية للعربية والعكس) عند الإضافة أو التعديل أو التبديل أو الحفظ"
-          : "Automatically translate content in both directions (English to Arabic and Arabic to English) when adding, editing, switching tabs, or saving"
+          ? "عند التفعيل، يُرسل النص إلى Google للترجمة، وقد يُرسل إلى MyMemory كبديل. يشمل أسئلة الامتحان وإجاباتها أثناء التعديل والحفظ والاستيراد. متوقفة افتراضيًا."
+          : "When enabled, text is sent to Google Translate and may be sent to MyMemory as a fallback, including exam questions and answers while editing, saving, and importing. Off by default."
       }
       className={`inline-flex items-center gap-2 rounded-xl border font-black transition-all cursor-pointer select-none shadow-xs ${
         compact ? "px-3 py-1.5 text-[11px]" : "px-3.5 py-2 text-xs"
@@ -76,7 +81,7 @@ export const AutoTranslateToggle: React.FC<AutoTranslateToggleProps> = ({
     >
       <Languages className={`w-3.5 h-3.5 shrink-0 ${enabled ? "text-indigo-600" : "text-slate-400"}`} />
       <span className="whitespace-nowrap">
-        {isAr ? "الترجمة التلقائية (عربي ⇄ إنجليزي)" : "Auto-Translate (AR ⇄ EN)"}
+        {isAr ? "الترجمة الخارجية (عربي ⇄ إنجليزي)" : "External Translation (AR ⇄ EN)"}
       </span>
       <span
         className={`px-2 py-0.5 rounded-lg text-[10px] font-black transition-colors ${

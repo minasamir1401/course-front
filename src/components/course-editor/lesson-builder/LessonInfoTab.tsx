@@ -1,4 +1,5 @@
 "use client";
+import { getAutoTranslateEnabled } from '@/lib/autoTranslatePreference';
 import { exportLessonMetadataWorkbook } from "@/lib/lessonMetadataExcel";
 import { importLessonMetadataFromExcelFile } from "@/lib/excelAutoTranslate";
 
@@ -62,8 +63,8 @@ export const LessonInfoTab: React.FC<LessonInfoTabProps> = ({
     if (file.size > 5 * 1024 * 1024) { showToast(language === "ar" ? "الحد الأقصى 5 ميجابايت" : "Maximum file size: 5 MB", "error"); return; }
 
     try {
-      showToast(language === 'ar' ? 'جارٍ قراءة وترجمة الميتا داتا تلقائياً للعربية...' : 'Reading and translating metadata to Arabic...', 'info');
-      const metadata = await importLessonMetadataFromExcelFile(file, currentLesson.title);
+      showToast(language === 'ar' ? 'جارٍ قراءة ملف الميتا داتا...' : 'Reading metadata workbook...', 'info');
+      const metadata = await importLessonMetadataFromExcelFile(file, currentLesson.title, getAutoTranslateEnabled());
       if (latestLesson.current !== currentLesson) throw new Error(language === "ar" ? "تغير الدرس أثناء قراءة الملف. أعد الاستيراد." : "The lesson changed while reading the file. Import again.");
       setCurrentLesson((prev: any) => ({ ...prev, ...metadata }));
       showToast(language === 'ar' ? 'تم استيراد البيانات باللغتين' : 'Bilingual metadata imported', 'success');

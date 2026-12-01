@@ -2,8 +2,10 @@
 
 import React, { useState, useRef } from "react";
 import { X, Upload, FileSpreadsheet, Download, AlertCircle, CheckCircle2, Loader2 } from "lucide-react";
-import { API_URL } from "@/lib/api";
+import { API_URL, apiFetch } from "@/lib/api";
 import { useLanguage } from "@/contexts/LanguageContext";
+import { AutoTranslateToggle, useAutoTranslatePreference } from "@/components/AutoTranslateToggle";
+import { getAutoTranslateEnabled } from "@/lib/autoTranslatePreference";
 
 const MAX_EXCEL_UPLOAD_MIB = 20;
 
@@ -19,17 +21,16 @@ export default function ImportExcelModal({ isOpen, onClose, onSuccess }: Props) 
   const [isUploading, setIsUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
+  const [uploadTranslating, setUploadTranslating] = useState(false);
+  const [autoTranslateEnabled] = useAutoTranslatePreference();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   if (!isOpen) return null;
 
   const handleDownloadTemplate = async () => {
     try {
-      const token = localStorage.getItem("super_admin_token") || localStorage.getItem("school_admin_token");
       const lang = language === "en" ? "en" : "ar";
-      const res = await fetch(`${API_URL}/school/import/template?lang=${lang}`, {
-        headers: { Authorization: `Bearer ${token}` }
-      });
+      const res = await apiFetch(`${API_URL}/school/import/template?lang=${lang}`);
       if (!res.ok) throw new Error("Failed to download template");
 
       const blob = await res.blob();
@@ -70,12 +71,13 @@ export default function ImportExcelModal({ isOpen, onClose, onSuccess }: Props) 
 
     const formData = new FormData();
     formData.append("file", file);
+    const translate = getAutoTranslateEnabled();
+    formData.append("autoTranslate", String(translate));
+    setUploadTranslating(translate);
 
     try {
-      const token = localStorage.getItem("super_admin_token") || localStorage.getItem("school_admin_token");
-      const res = await fetch(`${API_URL}/school/import/excel`, {
+      const res = await apiFetch(`${API_URL}/school/import/excel`, {
         method: "POST",
-        headers: { Authorization: `Bearer ${token}` },
         body: formData
       });
 
@@ -97,7 +99,7 @@ export default function ImportExcelModal({ isOpen, onClose, onSuccess }: Props) 
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm" dir={language === 'ar' ? 'rtl' : 'ltr'}>
+    <div role="dialog" aria-modal="true" aria-labelledby="course-excel-import-title" className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm" dir={language === 'ar' ? 'rtl' : 'ltr'}>
       <div className="bg-white rounded-3xl shadow-xl w-full max-w-2xl overflow-hidden flex flex-col max-h-[90vh]">
         {/* Header */}
         <div className="flex items-center justify-between p-6 border-b border-slate-100">
@@ -106,7 +108,7 @@ export default function ImportExcelModal({ isOpen, onClose, onSuccess }: Props) 
               <FileSpreadsheet className="w-6 h-6" />
             </div>
             <div>
-              <h2 className="text-xl font-black text-slate-900">
+              <h2 id="course-excel-import-title" className="text-xl font-black text-slate-900">
                 {language === 'ar' ? "استيراد الكورسات والدروس" : "Import Courses & Lessons"}
               </h2>
               <p className="text-sm font-medium text-slate-500 mt-1">
@@ -114,7 +116,7 @@ export default function ImportExcelModal({ isOpen, onClose, onSuccess }: Props) 
               </p>
             </div>
           </div>
-          <button onClick={onClose} className="p-2 rounded-xl text-slate-400 hover:bg-slate-100 hover:text-slate-600 transition-colors">
+          <button type="button" aria-label={language === 'ar' ? 'إغلاق نافذة الاستيراد' : 'Close import dialog'} onClick={onClose} className="p-2 rounded-xl text-slate-400 hover:bg-slate-100 hover:text-slate-600 transition-colors">
             <X className="w-5 h-5" />
           </button>
         </div>
@@ -131,7 +133,7 @@ export default function ImportExcelModal({ isOpen, onClose, onSuccess }: Props) 
               <li>{language === 'ar' ? "قم بتحميل نموذج الإكسيل أدناه وقم بتعبئته." : "Download the Excel template below and fill it out."}</li>
               <li>{language === 'ar' ? "عمود 'Course Title' مطلوب. إذا كان اسم الكورس موجوداً، ستُضاف الدروس له، وإلا سيُنشأ كورس جديد." : "The 'Course Title' is required. Existing courses will get new lessons, new names will create new courses."}</li>
               <li>{language === 'ar' ? "يمكنك كتابة نص عادي في أعمدة الواجبات والاختبارات، وسيقوم النظام بتحويلها تلقائياً، أو استخدم JSON." : "You can write plain text in assignments/questions columns and the system will auto-format them."}</li>
-              <li>{language === 'ar' ? "إذا كان الشيت باللغة الإنجليزية فقط، يقوم النظام تلقائياً بترجمة النصوص والأسئلة والجداول والميتا داتا للعربية مع الحفاظ على المعادلات (LaTeX)." : "English-only workbooks are automatically translated to Arabic while keeping English fields and LaTeX equations intact."}</li>
+              <li>{language === 'ar' ? "يُستورد المحتوى بلغته الأصلية. الترجمة الخارجية اختيارية ومتوقفة افتراضيًا؛ فعّلها أدناه إذا أردتها." : "Content is imported in its original language. External translation is optional and off by default; enable it below if needed."}</li>
             </ul>
             <button
               onClick={handleDownloadTemplate}
@@ -141,6 +143,15 @@ export default function ImportExcelModal({ isOpen, onClose, onSuccess }: Props) 
               {language === 'ar' ? "تحميل نموذج Excel" : "Download Excel Template"}
             </button>
           </div>
+
+          <fieldset disabled={isUploading} className="flex min-w-0 flex-col gap-3 rounded-2xl border border-indigo-100 bg-indigo-50/40 p-4 disabled:opacity-60">
+            <p className="text-sm font-semibold text-slate-700">
+              {(isUploading ? uploadTranslating : autoTranslateEnabled)
+                ? (language === 'ar' ? 'الترجمة مفعّلة لهذا الاستيراد: قد يُرسل النص إلى Google وMyMemory.' : 'Translation is on for this import: text may be sent to Google and MyMemory.')
+                : (language === 'ar' ? 'الترجمة متوقفة لهذا الاستيراد: لن يُرسل المحتوى إلى خدمات الترجمة.' : 'Translation is off for this import: content will not be sent to translation services.')}
+            </p>
+            <AutoTranslateToggle language={language} compact className="self-start" />
+          </fieldset>
 
           {/* Upload Area */}
           <div
@@ -152,6 +163,7 @@ export default function ImportExcelModal({ isOpen, onClose, onSuccess }: Props) 
               accept=".xlsx,.xls"
               className="hidden"
               ref={fileInputRef}
+              aria-label={language === 'ar' ? 'ملف Excel للاستيراد' : 'Excel workbook to import'}
               onChange={handleFileChange}
             />
             <div className={`w-16 h-16 rounded-full flex items-center justify-center mb-4 ${file ? 'bg-indigo-100 text-indigo-600' : 'bg-slate-100 text-slate-400'}`}>
@@ -183,7 +195,7 @@ export default function ImportExcelModal({ isOpen, onClose, onSuccess }: Props) 
         </div>
 
         {/* Footer */}
-        <div className="p-6 border-t border-slate-100 bg-slate-50 flex items-center justify-end gap-3 rounded-b-3xl">
+        <div className="p-6 border-t border-slate-100 bg-slate-50 flex flex-wrap items-center justify-end gap-3 rounded-b-3xl">
           <button
             onClick={onClose}
             disabled={isUploading}
@@ -198,7 +210,9 @@ export default function ImportExcelModal({ isOpen, onClose, onSuccess }: Props) 
           >
             {isUploading && <Loader2 className="w-5 h-5 animate-spin" />}
             {isUploading
-              ? (language === 'ar' ? "جارٍ الاستيراد والترجمة..." : "Importing & Translating...")
+              ? (uploadTranslating
+                ? (language === 'ar' ? "جارٍ الاستيراد والترجمة..." : "Importing & Translating...")
+                : (language === 'ar' ? "جارٍ الاستيراد..." : "Importing..."))
               : (language === 'ar' ? "بدء الاستيراد" : "Start Import")}
           </button>
         </div>
