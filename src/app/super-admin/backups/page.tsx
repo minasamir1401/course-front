@@ -310,8 +310,18 @@ export default function BackupsPage() {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    if (!file.name.endsWith('.json') && !file.name.endsWith('.zip')) {
+    const lowerName = file.name.toLowerCase();
+    if (!lowerName.endsWith('.json') && !lowerName.endsWith('.zip')) {
       showToast(language === 'ar' ? "يجب اختيار ملف JSON أو ZIP فقط" : "Only JSON or ZIP backup files are allowed", "error");
+      return;
+    }
+    const isZip = lowerName.endsWith('.zip');
+    const maxBytes = (isZip ? 1024 : 100) * 1024 * 1024;
+    if (file.size > maxBytes) {
+      showToast(language === 'ar'
+        ? (isZip ? 'حجم ملف ZIP يتجاوز الحد المسموح: 1 GiB.' : 'حجم ملف JSON يتجاوز الحد المسموح: 100 MiB.')
+        : (isZip ? 'ZIP files must be 1 GiB or smaller.' : 'JSON files must be 100 MiB or smaller.'), 'error');
+      if (fileInputRef.current) fileInputRef.current.value = '';
       return;
     }
 
@@ -333,12 +343,14 @@ export default function BackupsPage() {
         showToast(language === 'ar' ? "تم رفع النسخة الاحتياطية بنجاح" : "Backup uploaded successfully", "success");
         fetchBackups();
         // Automatically explore the uploaded file if it's JSON
-        if (file.name.endsWith('.json')) {
+        if (lowerName.endsWith('.json')) {
           handleExplore(file.name, 'local');
         }
       } else {
         const data = await res.json().catch(() => ({}));
-        showToast(data.error || (language === 'ar' ? "فشل رفع النسخة الاحتياطية" : "Failed to upload backup"), "error");
+        showToast(res.status === 413
+          ? (language === 'ar' ? 'حجم النسخة يتجاوز حد الرفع. الحد: ZIP ‏1 GiB، وJSON ‏100 MiB.' : 'Backup exceeds the upload limit: ZIP 1 GiB; JSON 100 MiB.')
+          : data.error || (language === 'ar' ? "فشل رفع النسخة الاحتياطية" : "Failed to upload backup"), "error");
       }
     } catch (e) {
       console.error(e);
@@ -535,6 +547,11 @@ export default function BackupsPage() {
               {language === 'ar'
                 ? 'تبدأ النسخة التلقائية لقاعدة البيانات الساعة 3 صباحًا بتوقيت القاهرة. تُحفظ نسخة واحدة لكل يوم بدون ملفات الوسائط، وتبقى محفوظة بدون حذف تلقائي.'
                 : 'The automatic database backup starts at 3:00 AM Cairo time. It keeps one archive per day without media files. Daily archives do not expire automatically.'}
+            </p>
+            <p className="text-slate-300 text-xs leading-relaxed">
+              {language === 'ar'
+                ? 'حد رفع النسخة: ZIP حتى 1 GiB، وJSON حتى 100 MiB. الرفع يحفظ الملف فقط ولا يستعيد البيانات.'
+                : 'Upload limit: ZIP up to 1 GiB; JSON up to 100 MiB. Uploading stores the file without restoring data.'}
             </p>
           </div>
           <div className={`${styles.heroActions} flex flex-wrap gap-4 z-10 shrink-0`}>
