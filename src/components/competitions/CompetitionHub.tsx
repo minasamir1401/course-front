@@ -41,7 +41,7 @@ export default function CompetitionHub() {
   };
   const [policy, setPolicy] = useState<Policy>({ enabled: true });
   const [error, setError] = useState(''); const [preferenceError, setPreferenceError] = useState(''); const [message, setMessage] = useState('');
-  const [loading, setLoading] = useState(true); const [ready, setReady] = useState(false); const [busy, setBusy] = useState(false);
+  const [loading, setLoading] = useState(true); const [ready, setReady] = useState(false); const [isStudent, setIsStudent] = useState(false); const [busy, setBusy] = useState(false);
   const [search, setSearch] = useState(''); const [status, setStatus] = useState('all'); const [now, setNow] = useState(() => Date.now());
   const text = (a: string, e: string) => ar ? a : e;
   const number = (value: number) => value.toLocaleString(ar ? 'ar-EG' : 'en-GB');
@@ -49,9 +49,10 @@ export default function CompetitionHub() {
     setLoading(true); setError(''); setReady(false); setItems([]);
     try {
       const session = await checkAuthSession();
-      if (!session.authenticated) { router.replace('/login'); return; }
-      if (['SUPER_ADMIN', 'SCHOOL_ADMIN', 'TEACHER'].includes(session.user.role)) { router.replace((session.user.role === 'SUPER_ADMIN' ? '/super-admin' : '/school-admin') + '/competitions'); return; }
-      if (session.user.role !== 'STUDENT') { setError(ar ? 'المشاركة في المنافسات متاحة لحساب الطالب.' : 'Use a student account to participate.'); return; }
+      if (!session.authenticated) { setIsStudent(false); router.replace('/login'); return; }
+      if (['SUPER_ADMIN', 'SCHOOL_ADMIN', 'TEACHER'].includes(session.user.role)) { setIsStudent(false); router.replace((session.user.role === 'SUPER_ADMIN' ? '/super-admin' : '/school-admin') + '/competitions'); return; }
+      if (session.user.role !== 'STUDENT') { setIsStudent(false); setError(ar ? 'المشاركة في المنافسات متاحة لحساب الطالب.' : 'Use a student account to participate.'); return; }
+      setIsStudent(true);
       const [list, settings] = await Promise.all([competitionRequest('?sourceKind=' + encodeURIComponent(sourceKind)), competitionRequest('/profile')]);
       setItems(list.items); setPolicy(list.policy); setProfile(settings.profile); changedPreferences.current = {}; setReady(true); setNow(Date.now());
     } catch (e) { setError(competitionError((e as Error).message, ar)); }
@@ -128,6 +129,6 @@ export default function CompetitionHub() {
         <button className={styles.primary} disabled={busy || loading || !ready} onClick={save}>{busy ? text('جارٍ الحفظ…', 'Saving…') : text('حفظ التفضيلات', 'Save preferences')}<CircleCheck size={16}/></button>
       </section><section className={styles.howItWorks} aria-labelledby="competition-steps"><span className={styles.eyebrow}><Trophy size={17}/>{text('تعلّم بروح المنافسة', 'Learning with friendly competition')}</span><h2 id="competition-steps">{text('تحدٍّ صغير، إنجاز جديد', 'A small challenge, a new achievement')}</h2><ol>{[text('اختر مسابقة تناسبك', 'Find a competition for you'), text('شارك وأجب عن الأسئلة', 'Join and answer the questions'), text('تابع نقاطك وترتيبك', 'Follow your points and ranking')].map((step, index) => <li key={step}><span>{number(index + 1)}</span>{step}</li>)}</ol><a href="#competition-rankings">{text('تعرّف على نجوم التعلّم', 'Meet the learning champions')}<ArrowUpRight size={16}/></a></section></aside>
     </div>
-    <div id="competition-rankings" className={styles.rankings}><Leaderboard className={styles.leaderboard} hideArenaLink/></div>
+    <div id="competition-rankings" className={styles.rankings}>{isStudent && <Leaderboard className={styles.leaderboard} hideArenaLink/>}</div>
   </div></DashboardLayout>;
 }

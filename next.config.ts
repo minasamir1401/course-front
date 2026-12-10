@@ -27,6 +27,7 @@ const nextConfig: NextConfig = {
 
   // Modern Image Optimization
   images: {
+    unoptimized: true,
     qualities: [75, 90],
     formats: ['image/avif', 'image/webp'],
     remotePatterns: [

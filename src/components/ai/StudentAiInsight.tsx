@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Sparkles, ArrowUpLeft, ArrowUpRight, RefreshCw, BookOpen, Target, TrendingUp, ClipboardCheck } from 'lucide-react';
 import { aiRequest, type AiEvidence } from '@/lib/aiClient';
+import { getStoredUserRole, resolveClientUserRole } from '@/lib/auth';
 import { useLanguage } from '@/contexts/LanguageContext';
 import AiStudyPlan from './AiStudyPlan';
 import styles from './StudentAiInsight.module.css';
@@ -12,7 +13,21 @@ export default function StudentAiInsight() {
   const { language } = useLanguage(); const ar = language === 'ar'; const txt = (a: string, b: string) => ar ? a : b;
   const [data, setData] = useState<{ insight: { evidence: AiEvidence; narrative?: string; generatedAt: string } } | null>(null);
   const [error, setError] = useState(''), [busy, setBusy] = useState(false), [planOpen, setPlanOpen] = useState(false);
-  useEffect(() => { let active = true; aiRequest('/student/insight').then(value => { if (active) setData(value); }).catch(() => {}); return () => { active = false; }; }, []);
+  useEffect(() => {
+    let active = true;
+    const storedRole = getStoredUserRole();
+    if (storedRole && storedRole !== 'STUDENT') return;
+    const load = async () => {
+      const role = storedRole || await resolveClientUserRole();
+      if (!active || role !== 'STUDENT') return;
+      try {
+        const value = await aiRequest('/student/insight');
+        if (active) setData(value);
+      } catch {}
+    };
+    void load();
+    return () => { active = false; };
+  }, []);
   if (!data?.insight?.evidence) return null;
   const evidence = data.insight.evidence, priorities = [...evidence.needsPractice].sort((a, b) => a.percent - b.percent);
   const focus = priorities[0], latest = evidence.recentExams[0];

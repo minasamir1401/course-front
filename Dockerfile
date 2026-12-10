@@ -28,6 +28,11 @@ WORKDIR /app
 
 ENV NODE_ENV=production
 
+# Install procps so PM2 tree-kill has `ps` when restarting workers
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends procps \
+    && rm -rf /var/lib/apt/lists/*
+
 # Reuse the exact PM2 dependency tree installed by npm ci.
 COPY --from=builder /app/node_modules ./node_modules
 ENV PATH="/app/node_modules/.bin:$PATH"
@@ -52,8 +57,8 @@ EXPOSE 3000
 ENV PORT=3000
 ENV HOSTNAME="0.0.0.0"
 
-# Set heap limit for Next.js to 512 MB per worker
+# Keep V8 heap bounded at 512 MB while giving PM2 RSS headroom for Node/Next.js native overhead
 ENV NODE_OPTIONS="--max-old-space-size=512"
 
-# Start Next.js with PM2 (all cores) and memory limit
-CMD ["pm2-runtime", "start", "server.js", "-i", "max", "--max-memory-restart", "512M"]
+# Start Next.js with PM2 (all cores) and RSS restart limit above heap + native overhead
+CMD ["pm2-runtime", "start", "server.js", "-i", "max", "--max-memory-restart", "1024M"]

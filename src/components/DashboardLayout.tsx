@@ -11,6 +11,7 @@ import AdminErrorBridge from "@/components/AdminErrorBridge";
 import { OfflineBanner } from "@/components/OfflineBanner";
 import CompetitionShortcut from '@/components/competitions/CompetitionShortcut';
 import Leaderboard from '@/components/competitions/Leaderboard';
+import { getStoredUserRole, resolveClientUserRole } from "@/lib/auth";
 
 export default function DashboardLayout({ children, hideSidebar, mainClassName = "" }: { children: React.ReactNode; hideSidebar?: boolean; mainClassName?: string }) {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
@@ -32,9 +33,11 @@ export default function DashboardLayout({ children, hideSidebar, mainClassName =
   const isSuperAdmin = pathname?.startsWith("/super-admin");
   const isSchoolAdmin = pathname?.startsWith("/school-admin");
   const isStudent = !isSuperAdmin && !isSchoolAdmin;
+  const isStudentRole = role === "STUDENT";
   const hasSidebar = !isStudent;
 
   useEffect(() => {
+    let active = true;
     setMounted(true);
     const onResize = () => {
       const mobile = window.innerWidth < 1024;
@@ -44,14 +47,20 @@ export default function DashboardLayout({ children, hideSidebar, mainClassName =
     setIsSidebarOpen(hideSidebar ? false : window.innerWidth >= 1024);
     window.addEventListener("resize", onResize);
 
-    const pathKey = isSuperAdmin ? "super_admin_user" : isSchoolAdmin ? "school_admin_user" : "lms_user";
-    const userStr = localStorage.getItem(pathKey) || localStorage.getItem("super_admin_user") || localStorage.getItem("school_admin_user") || localStorage.getItem("lms_user");
-    if (userStr) {
-      try { setRole(JSON.parse(userStr).role); } catch (_) { }
+    const storedRole = getStoredUserRole(pathname || "");
+    if (storedRole) {
+      setRole(storedRole);
+    } else {
+      void resolveClientUserRole(pathname || "").then((resolvedRole) => {
+        if (active && resolvedRole) setRole(resolvedRole);
+      });
     }
 
-    return () => window.removeEventListener("resize", onResize);
-  }, [isSuperAdmin, isSchoolAdmin, hideSidebar]);
+    return () => {
+      active = false;
+      window.removeEventListener("resize", onResize);
+    };
+  }, [pathname, hideSidebar]);
 
   const renderSidebar = () => {
     if (isSuperAdmin) return <SuperAdminSidebar isOpen={isSidebarOpen} onToggle={setIsSidebarOpen} onClose={() => setIsSidebarOpen(false)} />;
@@ -95,8 +104,8 @@ export default function DashboardLayout({ children, hideSidebar, mainClassName =
 
         <main id="main-content" tabIndex={-1} className={`flex-1 p-1 sm:p-2 md:p-8 lg:p-10 transition-all duration-500 overflow-x-hidden ${isStudent && isMobile ? "pb-32" : "pb-10"} ${isFullscreen ? '!p-2 sm:!p-4' : ''} ${mainClassName}`}>
           {children}
-          {isStudent && pathname === '/dashboard' && <Leaderboard/>}
-          {isStudent && ['/dashboard', '/courses', '/exams', '/activities'].includes(pathname || '') && <CompetitionShortcut sourceKind={pathname === '/courses' ? 'COURSE' : pathname === '/exams' ? 'EXAM' : pathname === '/activities' ? 'ACTIVITY' : undefined}/>}
+          {isStudent && isStudentRole && pathname === '/dashboard' && <Leaderboard/>}
+          {isStudent && isStudentRole && ['/dashboard', '/courses', '/exams', '/activities'].includes(pathname || '') && <CompetitionShortcut sourceKind={pathname === '/courses' ? 'COURSE' : pathname === '/exams' ? 'EXAM' : pathname === '/activities' ? 'ACTIVITY' : undefined}/>}
         </main>
 
 

@@ -10,6 +10,7 @@ import DashboardCertificates from './DashboardCertificates';
 import StudentAiInsight from '@/components/ai/StudentAiInsight';
 import CompetitionShortcut from '@/components/competitions/CompetitionShortcut';
 import { fetchStudentStats } from '@/lib/student-stats';
+import { getStoredUserRole, resolveClientUserRole } from '@/lib/auth';
 import { formatEgyptDateTime } from '@/lib/egyptTime';
 import { studentContentText } from '@/lib/studentLocale';
 import { useLanguage } from '@/contexts/LanguageContext';
@@ -23,14 +24,19 @@ const percent = (value: number | undefined) => Math.max(0,Math.min(100,Number(va
 export default function StudentOverview() {
   const router=useRouter(); const {language}=useLanguage(); const ar=language==='ar';
   const txt=(a:string,e:string)=>ar?a:e;
-  const [stats,setStats]=useState<StudentStats|null>(null);const [error,setError]=useState('');const [loading,setLoading]=useState(true);const [reload,setReload]=useState(0);
+  const [stats,setStats]=useState<StudentStats|null>(null);const [error,setError]=useState('');const [loading,setLoading]=useState(true);const [authorizedStudent,setAuthorizedStudent]=useState(false);const [reload,setReload]=useState(0);
   useEffect(()=>{
     let cancelled=false;
     async function load(){
       setError('');setLoading(true);
       try {
-        const user=JSON.parse(localStorage.getItem('lms_user')||localStorage.getItem('school_admin_user')||'{}');
-        if(user.role==='TEACHER'){router.replace('/school-admin');return;}
+        const storedRole=getStoredUserRole('/dashboard');
+        const role=storedRole||await resolveClientUserRole('/dashboard');
+        if(cancelled)return;
+        if(role==='SUPER_ADMIN'){router.replace('/super-admin');return;}
+        if(role==='SCHOOL_ADMIN'||role==='TEACHER'){router.replace('/school-admin');return;}
+        if(role!=='STUDENT'){router.replace('/login');return;}
+        setAuthorizedStudent(true);
         const data=await fetchStudentStats('cookie_auth');if(!cancelled)setStats(data);
       }catch{if(!cancelled)setError(ar?'تعذر تحميل تقدمك. أعد المحاولة.':'Could not load your progress. Please retry.');}
       finally{if(!cancelled)setLoading(false);}
@@ -76,6 +82,6 @@ export default function StudentOverview() {
       <section className={styles.reportCallout}><div className={styles.reportCopy}><ReferenceIcon name="chart-bars" size={45} variant="duotone"/><div><h2>{txt('اعرف ما أتقنته وما يحتاج تدريبًا','See strengths and what needs practice')}</h2><p>{txt('تقاريرك تفصل نتائج الامتحانات عن نقاط المكافآت.','Reports keep academic results separate from reward points.')}</p></div></div><div className={styles.reportAction}><Link href="/reports" className={styles.primary}><ReferenceIcon name="arrow-up-right" size={17}/>{txt('افتح تقريرك','Open your report')}</Link><ReferenceIcon name="target" size={45} variant="duotone"/></div></section>
       {stats.generatedAt&&<p className={styles.updated}>{txt('آخر تحديث:','Updated:')} {formatEgyptDateTime(stats.generatedAt,language)}</p>}
     </>}
-    <CompetitionShortcut/><DashboardCertificates refreshKey={reload}/>
+    {authorizedStudent&&<><CompetitionShortcut/><DashboardCertificates refreshKey={reload}/></>}
   </div></DashboardLayout>;
 }

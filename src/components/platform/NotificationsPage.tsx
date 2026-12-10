@@ -5,6 +5,7 @@ import { Bell, BellRing, BookOpen, Award, Check, CheckCheck, RefreshCw, BellOff,
 import DashboardLayout from '@/components/DashboardLayout';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { apiFetch } from '@/lib/api';
+import { getStoredUserRole, resolveClientUserRole } from '@/lib/auth';
 import LearningBackdrop from '@/components/student/LearningBackdrop';
 import styles from './NotificationsPage.module.css';
 
@@ -18,7 +19,7 @@ export default function NotificationsPage() {
   const [loading, setLoading] = useState(true), [loadingMore, setLoadingMore] = useState(false), [error, setError] = useState('');
   const [filter, setFilter] = useState('all'), [category, setCategory] = useState('all'), [search, setSearch] = useState(''), [query, setQuery] = useState('');
   const [marking, setMarking] = useState<string | null>(null), [message, setMessage] = useState('');
-  const [configured, setConfigured] = useState(false), [key, setKey] = useState(''), [supported, setSupported] = useState(false), [subscribed, setSubscribed] = useState(false), [busy, setBusy] = useState(false), [permission, setPermission] = useState<NotificationPermission>('default');
+  const [configured, setConfigured] = useState(false), [key, setKey] = useState(''), [supported, setSupported] = useState(false), [subscribed, setSubscribed] = useState(false), [busy, setBusy] = useState(false), [permission, setPermission] = useState<NotificationPermission>('default'), [isStudent, setIsStudent] = useState<boolean | null>(null);
   const requestEpoch = useRef(0), markLock = useRef(false);
   const invalidate = useCallback(() => { requestEpoch.current++; }, []);
   useEffect(() => { const timer = setTimeout(() => setQuery(search.trim()), 300); return () => clearTimeout(timer); }, [search]);
@@ -42,16 +43,26 @@ export default function NotificationsPage() {
   }, [filter, category, query, txt]);
   useEffect(() => { void load(); return invalidate; }, [load, invalidate]);
   useEffect(() => {
+    let active = true;
     const enabled = window.isSecureContext && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
     setSupported(enabled); if ('Notification' in window) setPermission(Notification.permission);
-    if (enabled) {
+    const loadPush = async () => {
+      const storedRole = getStoredUserRole('/notifications');
+      const role = storedRole || await resolveClientUserRole('/notifications');
+      if (!active) return;
+      const student = role === 'STUDENT';
+      setIsStudent(student);
+      if (!student || !enabled) return;
       navigator.serviceWorker.getRegistration('/').then(reg => reg?.pushManager.getSubscription()).then(async sub => {
+        if (!active) return;
         if (!sub) { setSubscribed(false); return; }
         const response = await apiFetch('/api/push/devices', { cache: 'no-store' });
-        if (response.ok) setSubscribed((await response.json()).devices.some((device: { endpoint: string }) => device.endpoint === sub.endpoint));
+        if (active && response.ok) setSubscribed((await response.json()).devices.some((device: { endpoint: string }) => device.endpoint === sub.endpoint));
       }).catch(() => {});
-      apiFetch('/api/push/config', { cache: 'no-store' }).then(async res => { if (res.ok) { const data = await res.json(); setConfigured(data.enabled); setKey(data.publicKey || ''); } }).catch(() => {});
-    }
+      apiFetch('/api/push/config', { cache: 'no-store' }).then(async res => { if (active && res.ok) { const data = await res.json(); setConfigured(data.enabled); setKey(data.publicKey || ''); } }).catch(() => {});
+    };
+    void loadPush();
+    return () => { active = false; };
   }, []);
   const subscribe = async () => {
     setBusy(true); setMessage('');
@@ -122,8 +133,8 @@ export default function NotificationsPage() {
         {items.length > 0 && <footer className={styles.listFooter}><span>{txt(`عرض ${items.length} من ${total} إشعارًا`, `Showing ${items.length} of ${total} updates`)}</span>{items.length < total && <button type="button" className={styles.secondary} disabled={loading || !!marking} onClick={() => void load(items.length)}>{loadingMore ? txt('جارٍ التحميل…', 'Loading…') : txt('عرض المزيد', 'Load more')}<ChevronDown size={15} aria-hidden="true"/></button>}</footer>}
       </section>
       <aside className={styles.aside} aria-label={txt('خيارات التنبيهات', 'Notification options')}>
-        <section className={styles.deviceCard} aria-labelledby="device-title"><div className={styles.deviceTop}><span><Smartphone size={23} aria-hidden="true"/></span><span className={styles.deviceStatus} data-enabled={subscribed}>{subscribed ? txt('مفعّلة', 'Enabled') : txt('غير مفعّلة', 'Not enabled')}</span></div><h2 id="device-title">{txt('تنبيهات جهازك', 'Device notifications')}</h2><p>{txt('خليك قريب من مستجداتك، حتى لما تكون خارج المنصة.', 'Stay in touch with your updates, even when you’re away from the platform.')}</p><button type="button" className={subscribed ? styles.secondary : styles.primary} disabled={busy || (!subscribed && (!supported || !configured || permission === 'denied'))} onClick={subscribed ? unsubscribe : subscribe}>{subscribed ? <BellOff size={17}/> : <BellRing size={17}/>}{subscribed ? txt('إيقاف على هذا الجهاز', 'Turn off on this device') : txt('تفعيل الإشعارات', 'Enable notifications')}</button>
-          <div className={styles.deviceNote}>{!supported ? txt('بعض المتصفحات لا تدعم تنبيهات الجهاز. على iPhone، ثبّت التطبيق من Safari وافتحه من الشاشة الرئيسية.', 'Some browsers do not support device notifications. On iPhone, install from Safari and open from your Home Screen.') : !configured ? txt('تنبيهات الجهاز غير مهيأة حاليًا. إشعاراتك تظل متاحة في هذه الصفحة.', 'Device push is not configured yet. Your updates remain available on this page.') : permission === 'denied' ? txt('الإشعارات محظورة لهذا الموقع. يمكنك تعديل الإذن من إعدادات المتصفح.', 'Notifications are blocked for this site. You can change permission in browser settings.') : subscribed ? txt('التفعيل خاص بهذا الجهاز، ويمكنك إيقافه في أي وقت.', 'This setting applies to this device. You can turn it off at any time.') : txt('لن نطلب إذن المتصفح إلا عندما تختار التفعيل.', 'Browser permission is requested only when you choose to enable alerts.')}</div>{message && <p className={styles.deviceMessage} role="status">{message}</p>}
+        <section className={styles.deviceCard} aria-labelledby="device-title"><div className={styles.deviceTop}><span><Smartphone size={23} aria-hidden="true"/></span><span className={styles.deviceStatus} data-enabled={subscribed}>{subscribed ? txt('مفعّلة', 'Enabled') : txt('غير مفعّلة', 'Not enabled')}</span></div><h2 id="device-title">{txt('تنبيهات جهازك', 'Device notifications')}</h2><p>{txt('خليك قريب من مستجداتك، حتى لما تكون خارج المنصة.', 'Stay in touch with your updates, even when you’re away from the platform.')}</p><button type="button" className={subscribed ? styles.secondary : styles.primary} disabled={busy || isStudent !== true || (!subscribed && (!supported || !configured || permission === 'denied'))} onClick={subscribed ? unsubscribe : subscribe}>{subscribed ? <BellOff size={17}/> : <BellRing size={17}/>}{subscribed ? txt('إيقاف على هذا الجهاز', 'Turn off on this device') : txt('تفعيل الإشعارات', 'Enable notifications')}</button>
+          <div className={styles.deviceNote}>{isStudent === false ? txt('تنبيهات الجهاز متاحة لحساب الطالب فقط.', 'Device push alerts are available for student accounts only.') : !supported ? txt('بعض المتصفحات لا تدعم تنبيهات الجهاز. على iPhone، ثبّت التطبيق من Safari وافتحه من الشاشة الرئيسية.', 'Some browsers do not support device notifications. On iPhone, install from Safari and open from your Home Screen.') : !configured ? txt('تنبيهات الجهاز غير مهيأة حاليًا. إشعاراتك تظل متاحة في هذه الصفحة.', 'Device push is not configured yet. Your updates remain available on this page.') : permission === 'denied' ? txt('الإشعارات محظورة لهذا الموقع. يمكنك تعديل الإذن من إعدادات المتصفح.', 'Notifications are blocked for this site. You can change permission in browser settings.') : subscribed ? txt('التفعيل خاص بهذا الجهاز، ويمكنك إيقافه في أي وقت.', 'This setting applies to this device. You can turn it off at any time.') : txt('لن نطلب إذن المتصفح إلا عندما تختار التفعيل.', 'Browser permission is requested only when you choose to enable alerts.')}</div>{message && <p className={styles.deviceMessage} role="status">{message}</p>}
         </section>
         <section className={styles.shortcuts} aria-labelledby="shortcuts-title"><p className={styles.eyebrow}>{txt('كمّل من مساحتك', 'BACK TO YOUR LEARNING')}</p><h2 id="shortcuts-title">{txt('خطوتك التالية', 'Your next step')}</h2><Link href="/calendar"><span><CalendarDays size={19} aria-hidden="true"/></span><div><strong>{txt('جدولك الدراسي', 'Your calendar')}</strong><small>{txt('راجع المواعيد المتاحة لك', 'Check your upcoming dates')}</small></div><ArrowUpRight size={16} aria-hidden="true"/></Link><Link href="/courses"><span><BookOpen size={19} aria-hidden="true"/></span><div><strong>{txt('مقرراتك', 'Your courses')}</strong><small>{txt('ارجع للدروس وكمّل تعلّمك', 'Pick up your learning')}</small></div><ArrowUpRight size={16} aria-hidden="true"/></Link></section>
       </aside>

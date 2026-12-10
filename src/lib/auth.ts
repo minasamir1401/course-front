@@ -35,6 +35,36 @@ export const checkAuthSession = (): Promise<AuthSession> => {
   sessionRequest = readAuthSession().finally(() => { sessionRequest = null; });
   return sessionRequest;
 };
+
+export function getStoredUserRole(pathname = ''): string | null {
+  if (typeof window === 'undefined') return null;
+  const preferredKey = pathname.startsWith('/super-admin')
+    ? AUTH_KEYS.SUPER_ADMIN.USER
+    : pathname.startsWith('/school-admin')
+      ? AUTH_KEYS.SCHOOL_ADMIN.USER
+      : AUTH_KEYS.STUDENT.USER;
+  const raw =
+    localStorage.getItem(preferredKey) ||
+    localStorage.getItem(AUTH_KEYS.SUPER_ADMIN.USER) ||
+    localStorage.getItem(AUTH_KEYS.SCHOOL_ADMIN.USER) ||
+    localStorage.getItem(AUTH_KEYS.STUDENT.USER);
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw);
+    return typeof parsed?.role === 'string' ? parsed.role : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function resolveClientUserRole(pathname = ''): Promise<string | null> {
+  const stored = getStoredUserRole(pathname);
+  if (stored) return stored;
+  const session = await checkAuthSession();
+  return session.authenticated && typeof session.user?.role === 'string'
+    ? session.user.role
+    : null;
+}
 const readAuthSession = async (): Promise<AuthSession> => {
   try {
     const res = await apiFetch('/api/auth/me');
@@ -74,7 +104,8 @@ export const logout = async (router: any, currentPath: string = "") => {
 
   // Remove this browser's push endpoint before clearing the authenticated cookie.
   // Unsubscribing also invalidates the push endpoint if the server is unreachable.
-  if (!currentPath.startsWith('/school-admin') && !currentPath.startsWith('/super-admin') && 'serviceWorker' in navigator) {
+  const storedRole = getStoredUserRole(currentPath);
+  if ((!storedRole || storedRole === 'STUDENT') && !currentPath.startsWith('/school-admin') && !currentPath.startsWith('/super-admin') && 'serviceWorker' in navigator) {
     try {
       const registration = await navigator.serviceWorker.getRegistration('/');
       const subscription = await registration?.pushManager?.getSubscription();
