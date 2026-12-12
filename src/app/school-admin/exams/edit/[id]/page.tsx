@@ -256,7 +256,8 @@ export default function SchoolAdminEditExamPage() {
         
         <SubExamEditorScreen
           backHref={`/school-admin/exams/edit/${examId}?moduleId=${encodeURIComponent(moduleId)}`}
-          examHref={`/exams/${examId}?preview=true&subExamId=${encodeURIComponent(subExamId)}`}
+          examId={examId}
+          subExamId={subExamId}
           currentModule={synchronizedEditorModule}
           activeSubExamIndex={editableSubExamIndex}
           setCurrentModule={setCurrentModule}

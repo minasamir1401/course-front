@@ -32,7 +32,9 @@ export default function ModuleQuestionCollectionAction({ module, modules, setMod
       );
       if (!response.ok) throw new Error("collect questions failed");
 
-      const result = collectQuestionsIntoSubExam({ module, subExamId: selectedSubExamId });
+      const { movedQuestionIds } = await response.json();
+      if (!Array.isArray(movedQuestionIds)) throw new Error('Invalid question collection response');
+      const result = collectQuestionsIntoSubExam({ module, subExamId: selectedSubExamId, movedQuestionIds });
       setModules((currentModules: any[]) => currentModules.map((currentModule: any) =>
         String(currentModule.id) === String(module.id) ? result.module : currentModule,
       ));

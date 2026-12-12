@@ -2,6 +2,7 @@ type CollectQuestionsArgs = {
   module: any;
   subExamId: string;
   standaloneQuestions?: any[];
+  movedQuestionIds: string[];
 };
 
 export type QuestionCollectionTarget = { id: string; title: string };
@@ -9,8 +10,6 @@ export type StandaloneQuestionCollectionTarget = QuestionCollectionTarget & {
   moduleId: string;
   moduleTitle: string;
 };
-
-const questionKey = (question: any, index: number) => String(question?.id || `question-${index}`);
 
 export function getQuestionCollectionTargets(module: any): QuestionCollectionTarget[] {
   return (Array.isArray(module?.subExams) ? module.subExams : [])
@@ -32,6 +31,7 @@ export function collectQuestionsIntoSubExam({
   module,
   subExamId,
   standaloneQuestions = [],
+  movedQuestionIds,
 }: CollectQuestionsArgs) {
   const subExams = Array.isArray(module?.subExams) ? module.subExams : [];
   const targetIndex = subExams.findIndex((subExam: any) => String(subExam?.id) === String(subExamId));
@@ -41,50 +41,27 @@ export function collectQuestionsIntoSubExam({
 
   const targetExam = subExams[targetIndex];
   const existingQuestions = Array.isArray(targetExam.questions) ? targetExam.questions : [];
-  const sourceQuestions = [
-    ...(Array.isArray(module?.questions) ? module.questions : []),
-    ...(Array.isArray(standaloneQuestions) ? standaloneQuestions : []),
-  ];
-  const existingIds = new Set(existingQuestions.map((q: any, i: number) => questionKey(q, i)));
-  const normalizeContent = (text: string) =>
-    String(text || '')
-      .replace(/<[^>]+>/g, ' ')
-      .replace(/&nbsp;/gi, ' ')
-      .replace(/[−–—]/g, '-')
-      .replace(/\s+/g, ' ')
-      .trim()
-      .toLowerCase()
-      .replace(/^(question|سؤال|q)\s*\d+(\s*\([^)]*\))?[:.\s-]*/i, '')
-      .replace(/[^a-z0-9\u0600-\u06FF]/gi, '')
-      .substring(0, 40);
-
-  const existingSigs = new Set(
-    existingQuestions
-      .map((q: any) => normalizeContent(q?.text))
-      .filter((s: string) => s.length >= 6),
-  );
-  const movedQuestionIds: string[] = [];
+  const moduleQuestions: any[] = Array.isArray(module?.questions) ? module.questions : [];
+  const movedIds = new Set(movedQuestionIds);
+  const existingIds = new Set(existingQuestions.map((question: any) => String(question.id)));
   const collectedQuestions = [...existingQuestions];
-
-  sourceQuestions.forEach((question: any, index: number) => {
-    const id = questionKey(question, index);
-    const sig = normalizeContent(question?.text);
-    if (existingIds.has(id) || (sig.length > 5 && existingSigs.has(sig))) return;
+  for (const question of [...moduleQuestions, ...standaloneQuestions]) {
+    const id = String(question.id);
+    if (!movedIds.has(id) || existingIds.has(id)) continue;
     existingIds.add(id);
-    if (sig.length > 5) existingSigs.add(sig);
-    movedQuestionIds.push(id);
     collectedQuestions.push({ ...question, moduleId: module.id, subExamId });
-  });
+  }
+  const keepSource = (question: any) => !movedIds.has(String(question.id));
 
   return {
     module: {
       ...module,
-      questions: [],
+      questions: moduleQuestions.filter(keepSource),
       subExams: subExams.map((subExam: any, index: number) =>
         index === targetIndex ? { ...subExam, questions: collectedQuestions } : subExam,
       ),
     },
-    standaloneQuestions: [],
+    standaloneQuestions: standaloneQuestions.filter(keepSource),
     movedQuestionIds,
   };
 }

@@ -13,6 +13,7 @@ import { collectQuestionsIntoSubExam, getQuestionCollectionTargets } from "@/lib
 import { getCreatedAtLabel, getUpdatedAtLabel } from "@/lib/examModulePresentation";
 import HtmlRenderer from "@/components/HtmlRenderer";
 import MoveModuleModal from "@/components/exams/MoveModuleModal";
+import ExamPreviewButton from "@/components/exams/ExamPreviewButton";
 import SubjectArtwork from '@/components/student/SubjectArtwork';
 import { examArtworkKey } from '@/lib/examArtwork';
 import FileUpload from "@/components/FileUpload";
@@ -236,7 +237,7 @@ return (
                   </div>
                 </div>
 
-                <h3 className="mt-4 text-lg font-black text-slate-900 truncate">{sm.title}</h3>
+                <h3 className="mt-4 break-words text-lg font-bold leading-snug text-slate-900">{sm.title}</h3>
                 <div className="mt-2 flex items-center gap-3 text-xs font-bold text-slate-400">
                   <span>{smExamsCount} {language === "ar" ? "اختبارات" : "exams"}</span>
                   <span>·</span>
@@ -270,7 +271,7 @@ return (
             normalizedModuleId,
             exam.id,
           );
-          const previewHref = `/exams/${state.createdIdRef.current}?preview=true&subExamId=${encodeURIComponent(exam.id)}`;
+          const previewExamId = state.createdIdRef.current || state.createdId || "";
           const questionCount = exam.questions?.length || exam.questionsCount || exam._count?.questions || 0;
           const examTitle = exam.title || (language === "ar" ? "اختبار بدون عنوان" : "Untitled Exam");
 
@@ -280,14 +281,11 @@ return (
                 <div className="flex items-start justify-between gap-2.5">
                   <SubjectArtwork examKey={examArtworkKey(state.createdIdRef.current || state.createdId, exam.id)} subject={state.examData?.subjects||state.examData?.category} title={examTitle} coverImage={exam.coverImage||state.examData?.coverImage} variant="thumbnail"/>
                   <div className="flex flex-wrap items-center justify-end gap-1.5 flex-1 min-w-0">
-                    <Link
-                      href={previewHref}
-                      target="_blank"
+                    <ExamPreviewButton examId={previewExamId} subExamId={exam.id} language={language}
                       className="w-8 h-8 rounded-xl bg-white text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 transition-all flex items-center justify-center shadow-xs border border-slate-100 shrink-0"
-                      title={language === "ar" ? "معاينة الاختبار" : "Preview Exam"}
                     >
                       <Eye className="w-4 h-4" />
-                    </Link>
+                    </ExamPreviewButton>
                     <button
                       type="button"
                       onClick={() => exportExamData(exam)}
@@ -335,7 +333,7 @@ return (
                   </div>
                 </div>
 
-                <h3 className="mt-4 text-xl font-black text-slate-900 truncate" title={examTitle}>{examTitle}</h3>
+                <h3 className="mt-4 break-words text-lg font-bold leading-snug text-slate-900">{examTitle}</h3>
 
                 <div className="mt-2.5 flex items-center gap-2 text-xs font-black text-slate-400">
                   <HelpCircle className="w-4 h-4 text-amber-500 shrink-0" />
@@ -343,7 +341,7 @@ return (
                 </div>
               </div>
 
-              {(directQuestions.length > 0 || standaloneQuestions.length > 0) && (
+              {state.isQuestionsLoaded && !state.isLoadingQuestions && directQuestions.length > 0 && (
                 <button
                   type="button"
                   onClick={() => collectQuestions(exam.id)}
@@ -353,7 +351,7 @@ return (
                   <HelpCircle className="h-4 w-4" />
                   {collectingSubExamId === exam.id
                     ? (language === "ar" ? "جارٍ إضافة الأسئلة..." : "Adding questions...")
-                    : (language === "ar" ? "إضافة كل أسئلة الموديول" : "Add all module questions")}
+                    : (language === "ar" ? "نقل أسئلة الموديول غير المسندة" : "Move unassigned module questions")}
                 </button>
               )}
 
@@ -404,7 +402,7 @@ return (
       </div>
     </div>}
 
-    {standaloneQuestions.length > 0 && <div className="rounded-[36px] border border-amber-200 bg-amber-50/50 shadow-sm p-7">
+    {state.isQuestionsLoaded && !state.isLoadingQuestions && standaloneQuestions.length > 0 && <div className="rounded-[36px] border border-amber-200 bg-amber-50/50 shadow-sm p-7">
       <div className="mb-6">
         <h2 className="text-2xl font-black text-slate-900">{language === "ar" ? "أسئلة منفردة غير مسندة" : "Unassigned Standalone Questions"}</h2>
         <p className="mt-1 text-amber-700 font-bold">
@@ -425,7 +423,7 @@ return (
           </select>
           <button
             type="button"
-            onClick={() => collectQuestions(selectedTargetExamId)}
+            onClick={() => collectQuestions(selectedTargetExamId, "standalone")}
             disabled={!selectedTargetExamId || collectingSubExamId !== null}
             className="inline-flex items-center justify-center gap-2 rounded-2xl bg-amber-500 px-5 py-3 font-black text-white transition-colors hover:bg-amber-600 disabled:cursor-not-allowed disabled:opacity-50"
           >
@@ -941,7 +939,7 @@ return (
                   <Settings className="w-6 h-6" />
                 </div>
                 <div className="min-w-0">
-                  <h3 className="text-xl sm:text-2xl font-black text-white truncate">
+                  <h3 className="break-words text-xl font-bold leading-snug text-white sm:text-2xl">
                     {language === "ar" ? `إعدادات الموديول: ${examModule.title}` : `Module Settings: ${examModule.title}`}
                   </h3>
                   <p className="text-slate-400 text-xs sm:text-sm font-bold mt-1">

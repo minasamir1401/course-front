@@ -34,6 +34,8 @@ export default function AdminOverview({ superAdmin = false }: { superAdmin?: boo
       .catch(() => {});
     return () => controller.abort();
   }, [superAdmin, reload]);
+  const activityDays = Array.isArray(stats?.examsActivityData) ? stats.examsActivityData : [];
+  const hasNoSubmissions = activityDays.length > 0 && activityDays.every((day: any) => day.submissions === 0);
   const metric = (value: number | null | undefined, unit = '') => value == null ? '—' : value.toLocaleString(ar ? 'ar-EG' : 'en-GB', { maximumFractionDigits: 1 }) + unit;
   const cards = superAdmin ? [
     { title: txt('المدارس', 'Schools'), value: stats?.schoolsCount, icon: Building2, href: '/super-admin/schools' },
@@ -57,10 +59,12 @@ export default function AdminOverview({ superAdmin = false }: { superAdmin?: boo
       <div className="grid grid-cols-2 xl:grid-cols-4 gap-4">{cards.map(card => <Link key={card.title} href={card.href} className="premium-card rounded-[24px] p-5 hover:border-indigo-300"><div className="flex justify-between text-indigo-600 mb-4"><card.icon size={22} /><ArrowUpRight size={17} /></div><p className="text-slate-500 text-sm font-bold">{card.title}</p><p className="text-3xl font-black text-slate-900 mt-2">{metric(card.value, card.unit)}</p></Link>)}</div>
       <p className="text-xs text-slate-500">{txt('آخر تحديث:', 'Updated:')} {formatEgyptDateTime(stats.generatedAt, language)}</p>
       <div className="grid lg:grid-cols-[1.4fr_1fr] gap-6">
-        <section className="premium-card p-6 rounded-[30px]"><div className="flex justify-between items-center gap-3 mb-6"><h2 className="text-lg font-black text-slate-900">{txt(superAdmin ? 'النشاط خلال آخر 7 أيام' : 'اتجاه متوسط الدرجات — آخر محاولة شهريًا', superAdmin ? 'Activity in the last 7 days' : 'Average score trend — latest attempt each month')}</h2><Link className="text-sm text-indigo-700 font-bold underline" href={`${prefix}/reports`}>{txt('التفاصيل', 'Details')}</Link></div>
-          <div className="space-y-4">{(superAdmin ? stats.examsActivityData || [] : stats.performanceData || []).map((item: any) => {
+        <section className="premium-card p-6 rounded-[30px]"><div className="flex justify-between items-center gap-3 mb-6"><h2 className="text-lg font-black text-slate-900">{txt(superAdmin ? 'تسليمات امتحانات الطلاب خلال آخر 7 أيام' : 'اتجاه متوسط الدرجات — آخر محاولة شهريًا', superAdmin ? 'Student exam submissions in the last 7 days' : 'Average score trend — latest attempt each month')}</h2><Link className="text-sm text-indigo-700 font-bold underline" href={`${prefix}/reports`}>{txt('التفاصيل', 'Details')}</Link></div>
+          {superAdmin && hasNoSubmissions && <p className="mb-4 text-sm text-slate-600">{txt('لم يسجّل الطلاب أي تسليمات امتحانات خلال الفترة دي.', 'Students submitted no exams during this period.')}</p>}
+          {superAdmin && activityDays.length === 0 && <p className="mb-4 text-sm text-slate-600">{txt('بيانات التسليمات غير متاحة حاليًا.', 'Submission data is currently unavailable.')}</p>}
+          <div className="space-y-4">{(superAdmin ? activityDays : stats.performanceData || []).map((item: any) => {
             const value = superAdmin ? item.submissions : item.score;
-            const max = superAdmin ? Math.max(1, ...(stats.examsActivityData || []).map((row: any) => row.submissions)) : 100;
+            const max = superAdmin ? Math.max(1, ...activityDays.map((row: any) => row.submissions ?? 0)) : 100;
             return <div key={item.date} className="grid grid-cols-[90px_1fr_55px] gap-3 items-center"><span className="text-xs font-bold text-slate-600">{formatEgyptDate(item.date, language, superAdmin ? { year: undefined } : { day: undefined })}</span><div className="h-2.5 rounded-full bg-slate-100 overflow-hidden" role="img" aria-label={`${value ?? '—'}${superAdmin ? '' : '%'}`}><div className="h-full bg-gradient-to-r from-indigo-600 to-violet-500 rounded-full" style={{ width: `${value == null ? 0 : value / max * 100}%` }} /></div><span className="text-sm font-black text-slate-700">{metric(value, superAdmin ? '' : '%')}</span></div>;
           })}</div><p className="mt-5 text-xs text-slate-500">{txt(superAdmin ? 'عدد تسليمات الطلاب يوميًا، بعد استبعاد حسابات الإدارة.' : 'غياب البيانات يظهر بشرطة، ولا يُحسب كدرجة صفر.', superAdmin ? 'Daily student submissions, excluding admin accounts.' : 'Missing data is shown as a dash and is not a zero score.')}</p>
         </section>

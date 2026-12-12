@@ -4,10 +4,12 @@ import Link from "next/link";
 import type { ReactElement } from "react";
 import { ArrowLeft, Calendar, Eye, HelpCircle, Save, Settings } from "lucide-react";
 import AutoTranslateToggle from "@/components/AutoTranslateToggle";
+import ExamPreviewButton from "@/components/exams/ExamPreviewButton";
 
 type Props = {
   backHref: string;
-  examHref: string;
+  examId: string;
+  subExamId: string;
   currentModule: any;
   activeSubExamIndex: number;
   setCurrentModule: (value: any) => void;
@@ -20,7 +22,8 @@ type Props = {
 
 export default function SubExamEditorScreen({
   backHref,
-  examHref,
+  examId,
+  subExamId,
   currentModule,
   activeSubExamIndex,
   setCurrentModule,
@@ -88,14 +91,12 @@ export default function SubExamEditorScreen({
 
         <div className="flex flex-wrap items-center gap-3">
           <AutoTranslateToggle language={language} compact />
-          <Link
-            href={examHref}
-            target="_blank"
+          <ExamPreviewButton examId={examId} subExamId={subExamId} language={language}
             className="inline-flex items-center gap-2 rounded-2xl border border-indigo-100 bg-indigo-50 px-5 py-3 text-sm font-black text-indigo-600 transition-all hover:bg-indigo-100"
           >
             <Eye className="h-4 w-4" />
             {language === "ar" ? "معاينة الطالب" : "Student Preview"}
-          </Link>
+          </ExamPreviewButton>
           <button
             type="submit"
             disabled={isLoading}

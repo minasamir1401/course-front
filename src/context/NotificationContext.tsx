@@ -194,6 +194,7 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
     window.fetch = async function (input, init) {
       const urlStr = typeof input === 'string' ? input : (input instanceof URL ? input.toString() : input.url);
       const isApiCall = urlStr.includes('/api/');
+      const requestMethod = (init?.method || (input instanceof Request ? input.method : 'GET')).toUpperCase();
       const requestHeaders = new Headers(init?.headers || (input instanceof Request ? input.headers : undefined));
       const owner = captureOfflineOwner(requestHeaders);
       const queueInput = input instanceof Request ? input.clone() : input;
@@ -270,7 +271,9 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
         }
 
         // Show server error messages for 4xx errors (not 502+)
-        const isSilentBackgroundCheck = urlStr.includes('/api/notifications') || urlStr.includes('/api/learning/activity');
+        const isLessonProgressSave = requestMethod === 'POST' && /\/api\/progress\/lesson\/[^/?#]+(?:[?#]|$)/.test(urlStr)
+          && requestHeaders.has('X-Offline-Queue-Managed');
+        const isSilentBackgroundCheck = urlStr.includes('/api/notifications') || urlStr.includes('/api/learning/activity') || isLessonProgressSave;
         if (!response.ok && response.status >= 400 && response.status < 502 && isApiCall && !handledAiFailure && !isSilentBackgroundCheck) {
           const cloned = response.clone();
           try {

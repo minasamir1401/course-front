@@ -46,7 +46,11 @@ export function useLessonPlayer() {
   const [isLoading, setIsLoading] = useState(true);
   const [isExpired, setIsExpired] = useState(false);
 
-  const persistence = useLessonPersistence(lessonId, Boolean(lesson) && !isLoading && !isExpired && searchParams.get('preview') !== 'true');
+  const isExplicitPreview = searchParams.get('preview') === 'true';
+  const isPreviewMode = isExplicitPreview || (lesson ? (
+    lesson.viewerRole ? lesson.viewerRole !== 'STUDENT' : lesson.xpData === null
+  ) : false);
+  const persistence = useLessonPersistence(lessonId, lesson?.id === lessonId && !isLoading && !isExpired && !isPreviewMode);
 
   // Player State
   const [currentStage, setCurrentStage] = useState<'welcome' | 'slides' | 'assignments' | 'exercises' | 'summary'>('welcome');
@@ -103,7 +107,6 @@ export function useLessonPlayer() {
   const [unansweredWarning, setUnansweredWarning] = useState<number[] | null>(null);
 
   const submitAnswerProgress = async (questionId: string, blockType: 'slides' | 'assignments' | 'questions', selectedAnswer: any, questionBlock?: any, isExplicitConfirmation = true) => {
-    const isPreviewMode = searchParams.get('preview') === 'true';
     if (isPreviewMode) {
       // In preview mode: evaluate answer locally and show correct/incorrect feedback ONLY on explicit confirmation
       let isCorrect = true;
@@ -402,7 +405,7 @@ export function useLessonPlayer() {
           } catch {}
         }
 
-        const isStaff = ['SUPER_ADMIN', 'SCHOOL_ADMIN', 'TEACHER'].includes(userRole);
+        const isStaff = ['SUPER_ADMIN', 'SCHOOL_ADMIN', 'TEACHER'].includes(data.viewerRole || userRole);
 
         // Check Cut-off Date (only for students with a valid past date)
         if (!isStaff && data.cutOffDate) {
@@ -512,7 +515,6 @@ export function useLessonPlayer() {
   };
 
   const handleNextQuestion = () => {
-    const isPreviewMode = searchParams.get('preview') === 'true';
     if (!quizSubmitted[currentQuestionIndex]) {
       const q = lesson.questions[currentQuestionIndex];
       const qId = q.id ? String(q.id) : String(currentQuestionIndex);
@@ -546,7 +548,7 @@ export function useLessonPlayer() {
 
 
   return {
-    lesson, course, courseLessons, isLoading, isExpired, retryLoad: fetchData,
+    lesson, course, courseLessons, isLoading, isExpired, isPreviewMode, isExplicitPreview, retryLoad: fetchData,
     currentStage, setCurrentStage, currentSlideIndex, setCurrentSlideIndex,
     currentQuestionIndex, setCurrentQuestionIndex, answers, setAnswers,
     score, setScore, quizTimer, setQuizTimer, assignmentTimer, setAssignmentTimer,

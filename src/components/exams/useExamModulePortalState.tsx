@@ -473,12 +473,13 @@ export function useExamModulePortalState({ state, moduleId, language, role }: an
     }
   };
 
-  const collectQuestions = async (subExamId: string) => {
-    if (state.isLoadingQuestions) {
+  const collectQuestions = async (subExamId: string, source: 'module' | 'standalone' = 'module') => {
+    if (collectingSubExamId) return;
+    if (!state.isQuestionsLoaded || state.isLoadingQuestions) {
       showToast(language === "ar" ? "جارٍ استكمال تحميل الأسئلة في الخلفية، يرجى المحاولة بعد قليل..." : "Questions are still loading in the background, please try shortly...", "info");
       return;
     }
-    const sourceCount = directQuestions.length + standaloneQuestions.length;
+    const sourceCount = source === 'module' ? directQuestions.length : standaloneQuestions.length;
     if (sourceCount === 0) return;
 
     const parentExamId = state.createdIdRef.current || state.createdId;
@@ -491,10 +492,11 @@ export function useExamModulePortalState({ state, moduleId, language, role }: an
     try {
       const res = await fetch(`${API_URL}/exams/${parentExamId}/modules/${moduleId}/exams/${subExamId}/collect-questions`, {
         method: "POST",
-        headers: { Authorization: `Bearer ${localStorage.getItem(tokenKey) || ""}` },
+        headers: { 'Content-Type': 'application/json', 'X-Offline-Queue-Managed': '1', Authorization: `Bearer ${localStorage.getItem(tokenKey) || ""}` },
+        body: JSON.stringify({ includeModuleQuestions: source === 'module', includeStandalone: source === 'standalone' }),
       });
-      if (!res.ok) {
-        const payload = await res.json().catch(() => null);
+      const payload = await res.json().catch(() => null);
+      if (!res.ok || !Array.isArray(payload?.movedQuestionIds)) {
         throw new Error(payload?.error || `collect questions failed (${res.status})`);
       }
 
@@ -502,10 +504,14 @@ export function useExamModulePortalState({ state, moduleId, language, role }: an
         module: examModule,
         subExamId,
         standaloneQuestions,
+        movedQuestionIds: payload.movedQuestionIds,
       });
-      state.setModules((currentModules: any[]) => currentModules.map((currentModule: any) =>
-        normalizeId(currentModule.id) === normalizedModuleId ? result.module : currentModule,
-      ));
+      const updateModuleTree = (modules: any[]): any[] => modules.map((currentModule) => {
+        if (normalizeId(currentModule.id) === normalizedModuleId) return result.module;
+        if (!currentModule.subModules?.length) return currentModule;
+        return { ...currentModule, subModules: updateModuleTree(currentModule.subModules) };
+      });
+      state.setModules(updateModuleTree);
       if (normalizeId(state.currentModule?.id) === normalizedModuleId) {
         state.setCurrentModule(result.module);
       }

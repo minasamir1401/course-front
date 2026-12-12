@@ -29,7 +29,7 @@ export default function StandaloneQuestionsToNewExam({ state, language, role }: 
     setIsCreating(true);
     try {
       const tokenKey = role === "SCHOOL_ADMIN" ? "school_admin_token" : "super_admin_token";
-      const headers = { "Content-Type": "application/json", Authorization: `Bearer ${localStorage.getItem(tokenKey) || ""}` };
+      const headers = { "Content-Type": "application/json", "X-Offline-Queue-Managed": "1", Authorization: `Bearer ${localStorage.getItem(tokenKey) || ""}` };
       const createdResponse = await fetch(`${API_URL}/exams/${parentExamId}/modules/${moduleId}/exams`, {
         method: "POST",
         headers,
@@ -50,6 +50,8 @@ export default function StandaloneQuestionsToNewExam({ state, language, role }: 
         const payload = await movedResponse.json().catch(() => null);
         throw new Error(payload?.error || "could not move questions");
       }
+      const { movedQuestionIds } = await movedResponse.json();
+      if (!Array.isArray(movedQuestionIds)) throw new Error("Invalid question collection response");
 
       const targetModule = (state.modules || []).find((module: any) => String(module.id) === String(moduleId));
       if (!targetModule) throw new Error("target module not found");
@@ -58,12 +60,13 @@ export default function StandaloneQuestionsToNewExam({ state, language, role }: 
         module: moduleWithCreatedExam,
         subExamId: createdExam.id,
         standaloneQuestions: questions,
+        movedQuestionIds,
       });
       state.setModules((modules: any[]) => modules.map((module: any) => String(module.id) === String(moduleId) ? result.module : module));
       if (String(state.currentModule?.id) === String(moduleId)) state.setCurrentModule(result.module);
-      state.setStandaloneQuestions([]);
+      state.setStandaloneQuestions(result.standaloneQuestions);
       setTitle("");
-      showToast(language === "ar" ? `تم إنشاء الاختبار ونقل ${questions.length} سؤال إليه` : `Exam created and ${questions.length} questions moved`, "success");
+      showToast(language === "ar" ? `تم إنشاء الاختبار ونقل ${movedQuestionIds.length} سؤال إليه` : `Exam created and ${movedQuestionIds.length} questions moved`, "success");
     } catch (error) {
       console.warn("Standalone question collection request failed:", error);
       showToast(language === "ar" ? `تعذر إنشاء الاختبار أو نقل الأسئلة: ${error instanceof Error ? error.message : ""}` : "Could not create the exam or move the questions", "error");

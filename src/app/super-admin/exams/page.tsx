@@ -511,7 +511,7 @@ export default function SuperAdminExamsPage() {
                       </span>
                     )}
                   </div>
-                  <h3 className="text-2xl font-black text-slate-900 truncate mb-2">{module.title}</h3>
+                  <h3 className="mb-2 break-words text-xl font-bold leading-snug text-slate-900">{module.title}</h3>
                   <p className="text-sm text-slate-500 font-medium line-clamp-2 min-h-10">{module.description || (language === 'ar' ? 'بوابة اختبارات جديدة' : 'Exam module portal')}</p>
                   <div className="mt-3 space-y-1 text-[11px] font-bold text-slate-400">
                     <p>{createdAtLabel}</p>
@@ -609,7 +609,7 @@ export default function SuperAdminExamsPage() {
                             <BookOpen className="w-6 h-6" />
                           </div>
                           <div className="flex-1 min-w-0">
-                            <h3 className="font-black text-slate-900 text-lg truncate group-hover:text-indigo-600 transition-colors">{mod.title}</h3>
+                            <h3 className="break-words text-lg font-bold leading-snug text-slate-900 transition-colors group-hover:text-indigo-600">{mod.title}</h3>
                             <div className="flex items-center gap-2 mt-1 text-xs font-bold text-slate-400">
                               <BookOpen className="w-3.5 h-3.5 text-indigo-600" />
                               {language === 'ar' ? 'داخل امتحان:' : 'Inside Exam:'} {mod.examTitle}
@@ -634,7 +634,7 @@ export default function SuperAdminExamsPage() {
                             <div key={subExam.id} className="flex items-center justify-between gap-4 bg-slate-50 p-4 rounded-2xl border border-slate-100">
                               <div className="flex items-center gap-3 overflow-hidden">
                                 <FileText className="w-4 h-4 text-slate-400 shrink-0" />
-                                <span className="font-bold text-sm text-slate-700 truncate">{subExam.title}</span>
+                                <span className="min-w-0 break-words text-sm font-semibold text-slate-700">{subExam.title}</span>
                               </div>
                               <button type="button"
                                 disabled={isMoving}
@@ -715,7 +715,7 @@ export default function SuperAdminExamsPage() {
                             }`}
                           >
                             <div className="min-w-0 flex-1">
-                              <div className="truncate text-sm font-black text-slate-900">
+                              <div className="min-w-0 break-words text-sm font-bold text-slate-900">
                                 {subExam.title || (language === 'ar' ? 'اختبار بدون عنوان' : 'Untitled Exam')}
                               </div>
                               <div className="mt-1 text-xs font-bold text-slate-400">

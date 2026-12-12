@@ -66,7 +66,7 @@ export default function LessonPlayerPage() {
     toastFeedback, setToastFeedback, feedbackKey, setFeedbackKey,
     unansweredWarning, setUnansweredWarning,
     submitAnswerProgress, handleProgressUpdate, handleAnswerSelect, handleNextQuestion,
-    confirmFinishQuiz,
+    confirmFinishQuiz, isPreviewMode, isExplicitPreview,
     previewStreakRef
   } = player;
   const [confirmation, setConfirmation] = useState<{ message: string; resolve: (value: boolean) => void } | null>(null);
@@ -93,7 +93,7 @@ export default function LessonPlayerPage() {
   const goToLesson = async (lsn: any) => {
     if (!isLessonAvailable(lsn)) { showToast(language === 'ar' ? 'هذا الدرس غير متاح في الوقت الحالي. راجع موعد الإتاحة في المقرر.' : 'This lesson is not available now. Check its dates in your course.', 'info'); return; }
     if ((player.saveStatus === "error" || player.saveStatus === "saving") && !await requestConfirmation(language === "ar" ? "لم يتأكد حفظ تقدمك بعد. هل تريد الانتقال؟" : "Your progress save is not confirmed yet. Continue to another lesson?")) return;
-    router.push(`/lessons/${lsn.id}?courseId=${lesson?.courseId || courseId}`);
+    router.push(`/lessons/${lsn.id}?courseId=${lesson?.courseId || courseId}${isExplicitPreview ? '&preview=true' : ''}`);
   };
   return (
     <DashboardLayout mainClassName={frame.main}>
@@ -104,14 +104,14 @@ export default function LessonPlayerPage() {
 
 <LessonSaveStatus status={player.saveStatus} at={player.lastSavedAt} retry={player.retrySave} language={language} />
         {/* Preview Banner */}
-        {searchParams.get('preview') === 'true' && (
+        {isPreviewMode && (
           <div className="bg-gradient-to-r from-amber-500 to-orange-600 text-white p-5 rounded-3xl flex flex-col sm:flex-row items-center justify-between shadow-lg font-black text-sm gap-4 animate-in slide-in-from-top duration-300">
             <div className="flex items-center gap-3">
               <Sparkles className="w-6 h-6 animate-pulse text-amber-200" />
               <span>{language === 'ar' ? 'وضع المعاينة النشط (لن يتم تسجيل المشاهدة أو نتائج التمارين في قاعدة البيانات)' : 'Active Preview Mode (Progress and exercise results will not be recorded in database)'}</span>
             </div>
             <button 
-              onClick={() => window.close()} 
+              onClick={() => isExplicitPreview && window.opener ? window.close() : router.back()}
               className="bg-white/20 hover:bg-white text-white hover:text-orange-600 px-6 py-2.5 rounded-2xl transition-all text-xs font-black shadow-inner"
             >
               {language === 'ar' ? 'إغلاق المعاينة' : 'Close Preview'}
@@ -133,7 +133,6 @@ export default function LessonPlayerPage() {
                   const q = lesson.slides[currentSlideIndex];
                   if (!isQuestionLike(q)) {
                     const qId = q.id ? String(q.id) : String(currentSlideIndex);
-                    const isPreviewMode = searchParams.get('preview') === 'true';
                     if (!isPreviewMode) {
                       submitAnswerProgress(qId, 'slides', 'read');
                       setSlideSubmitted(prev => ({ ...prev, [currentSlideIndex]: true }));
@@ -158,7 +157,6 @@ export default function LessonPlayerPage() {
                   const q = lesson.assignments[currentAssignmentIndex];
                   if (!isQuestionLike(q)) {
                     const qId = q.id ? String(q.id) : String(currentAssignmentIndex);
-                    const isPreviewMode = searchParams.get('preview') === 'true';
                     if (!isPreviewMode) {
                       submitAnswerProgress(qId, 'assignments', 'read');
                       setAssignmentSubmitted(prev => ({ ...prev, [currentAssignmentIndex]: true }));
@@ -183,7 +181,6 @@ export default function LessonPlayerPage() {
                   const q = lesson.questions[currentQuestionIndex];
                   if (!isQuestionLike(q)) {
                     const qId = q.id ? String(q.id) : String(currentQuestionIndex);
-                    const isPreviewMode = searchParams.get('preview') === 'true';
                     if (!isPreviewMode) {
                       submitAnswerProgress(qId, 'questions', 'read');
                       setQuizSubmitted(prev => ({ ...prev, [currentQuestionIndex]: true }));
@@ -511,7 +508,6 @@ export default function LessonPlayerPage() {
                     <button ref={nextSlideButton} data-slide-nav="next" aria-label={language === "ar" ? "الشريحة التالية" : "Next slide"}
                       onClick={() => {
                         setToastFeedback(null);
-                        const isPreviewMode = searchParams.get('preview') === 'true';
                         if (!slideSubmitted[currentSlideIndex]) {
                           const q = lesson.slides[currentSlideIndex];
                           const qId = q.id ? String(q.id) : String(currentSlideIndex);
@@ -532,7 +528,6 @@ export default function LessonPlayerPage() {
                     <button
                       onClick={() => {
                         setToastFeedback(null);
-                        const isPreviewMode = searchParams.get('preview') === 'true';
                         if (!slideSubmitted[currentSlideIndex]) {
                           const q = lesson.slides[currentSlideIndex];
                           const qId = q.id ? String(q.id) : String(currentSlideIndex);
@@ -562,7 +557,6 @@ export default function LessonPlayerPage() {
                       <button
                         key={i}
                         onClick={() => {
-                          const isPreviewMode = searchParams.get('preview') === 'true';
                           if (!assignmentSubmitted[currentAssignmentIndex]) {
                             const q = lesson.assignments[currentAssignmentIndex];
                             const qId = q.id ? String(q.id) : String(currentAssignmentIndex);
@@ -824,7 +818,6 @@ export default function LessonPlayerPage() {
                         </button>
                         <button
                           onClick={async () => {
-                            const isPreviewMode = searchParams.get('preview') === 'true';
                             if (!assignmentSubmitted[currentAssignmentIndex]) {
                               const q = lesson.assignments[currentAssignmentIndex];
                               const qId = q.id ? String(q.id) : String(currentAssignmentIndex);
@@ -897,7 +890,6 @@ export default function LessonPlayerPage() {
                           if (!quizSubmitted[currentQuestionIndex]) {
                             const q = lesson.questions[currentQuestionIndex];
                             const qId = q.id ? String(q.id) : String(currentQuestionIndex);
-                            const isPreviewMode = searchParams.get('preview') === 'true';
                             if (!isQuestionLike(q) && !isPreviewMode) {
                               submitAnswerProgress(qId, 'questions', 'read');
                               setQuizSubmitted({ ...quizSubmitted, [currentQuestionIndex]: true });
