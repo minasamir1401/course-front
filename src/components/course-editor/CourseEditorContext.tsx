@@ -33,6 +33,7 @@ export const CourseEditorProvider: React.FC<{
   const [isAutoSaveEnabled, setIsAutoSaveEnabled] = useState(true);
   const [lastAutoSave, setLastAutoSave] = useState<Date | null>(null);
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
+  const courseDirtyRef = useRef(false);
   const initialLoadDoneRef = useRef(false);
   const suppressUnsavedTrackingRef = useRef(false);
   const userEditedRef = useRef(false);
@@ -49,6 +50,7 @@ export const CourseEditorProvider: React.FC<{
     schoolIds: (schoolIdParam ? [schoolIdParam] : []) as string[],
   });
   const [lessons, setLessons] = useState<Lesson[]>([]);
+  const previousCourseStateRef = useRef({ courseData, lessons });
   const courseVersionRef = useRef<string | undefined>(undefined);
   const loadedCourseRef = useRef<string | null>(null);
   const courseLoadRef = useRef(0);
@@ -208,11 +210,14 @@ export const CourseEditorProvider: React.FC<{
 
   useEffect(() => {
     // Don't flag unsaved changes during initial load or programmatic state hydration
+    const courseChanged = previousCourseStateRef.current.courseData !== courseData || previousCourseStateRef.current.lessons !== lessons;
+    previousCourseStateRef.current = { courseData, lessons };
     if (!isLoading && initialLoadDoneRef.current) {
       if (suppressUnsavedTrackingRef.current) {
         suppressUnsavedTrackingRef.current = false;
         return;
       }
+      if (courseChanged) courseDirtyRef.current = true;
       setHasUnsavedChanges(true);
     }
   }, [courseData, lessons, currentLesson, isLoading]);
@@ -329,6 +334,14 @@ export const CourseEditorProvider: React.FC<{
     setHasDraft(false);
   }, [DRAFT_KEY]);
 
+  const cancelLessonEdit = () => {
+    suppressUnsavedTrackingRef.current = true;
+    setCurrentLesson(buildBlankLessonDraft());
+    setIsLessonModalOpen(false);
+    setHasUnsavedChanges(courseDirtyRef.current);
+    if (!courseDirtyRef.current) clearDraft();
+  };
+
   const fetchSchools = async (token: string) => {
     try {
       const res = await apiFetch(`${API_URL}/admin/schools`, {
@@ -431,6 +444,7 @@ export const CourseEditorProvider: React.FC<{
           ? data.schools.map((school: { id: string }) => school.id).filter(Boolean)
           : data.schoolId ? [data.schoolId] : [];
         initialSchoolIdsRef.current = schoolIds;
+        courseDirtyRef.current = false;
         setCourseData({
           title: data.title,
           description: data.description || "",
@@ -456,8 +470,8 @@ export const CourseEditorProvider: React.FC<{
             attachments: [],
           })) as Lesson[]);
 
-          // Render the lesson list first; JSON slide counts are fetched separately.
-          void apiFetch(`${API_URL}/courses/${id}?summary=true&includeSlideCounts=true&countsOnly=true`, {
+          // Older API versions may omit counts from their summary response.
+          if (rawLessons.some((lesson: Lesson) => lesson.slidesCount == null)) void apiFetch(`${API_URL}/courses/${id}?summary=true&includeSlideCounts=true&countsOnly=true`, {
             headers: { Authorization: `Bearer ${token}` },
           })
             .then((response) => response.ok ? response.json() : null)
@@ -926,6 +940,7 @@ export const CourseEditorProvider: React.FC<{
         ...editor.courseData,
         ...getSchoolPayload(editor.courseData),
         expectedUpdatedAt: courseVersionRef.current,
+        lessonSummaries: true,
         autoTranslate: autoTranslateOn,
         lessons: submitted.map(serializeLessonForPut),
       });
@@ -995,6 +1010,9 @@ export const CourseEditorProvider: React.FC<{
 
       failedSaveBodyRef.current = undefined;
       courseVersionRef.current = saved.updatedAt;
+      initialSchoolIdsRef.current = saved.schools?.length
+        ? saved.schools.map((school: { id: string }) => school.id)
+        : saved.schoolId ? [saved.schoolId] : [];
       void offlineSync.removeByUrl(url, "PUT", requestOwner);
 
       const currentEditor = liveEditor.current;
@@ -1002,7 +1020,7 @@ export const CourseEditorProvider: React.FC<{
       const listChanged = latestLessons !== baselineLessons;
       const draftStillOpen = session === lessonSessionRef.current && currentEditor.isLessonModalOpen;
       const editedDuringSave = currentEditor.courseData !== editor.courseData || listChanged ||
-        ((editor.isLessonModalOpen || currentEditor.isLessonModalOpen) && currentEditor.currentLesson !== editor.currentLesson) ||
+        (currentEditor.isLessonModalOpen && currentEditor.currentLesson !== editor.currentLesson) ||
         (currentEditor.isLessonModalOpen && !draftStillOpen);
       const initialById = new Map(baselineLessons.map(lesson => [courseLessonKey(lesson), lesson]));
       const submittedById = new Map(submitted.map(lesson => [courseLessonKey(lesson), lesson]));
@@ -1012,7 +1030,7 @@ export const CourseEditorProvider: React.FC<{
         if (local && local !== initialById.get(server.id)) {
           return { ...local, id: server.id, newLessonId: undefined, updatedAt: server.updatedAt };
         }
-        const isContentLoaded = Boolean(sent?.isContentLoaded);
+        const isContentLoaded = Boolean(sent?.isContentLoaded) && !saved.lessonsAreSummaries;
         const base = isContentLoaded ? server : buildCourseLessonSummary(server);
         const fallbackCount = sent?.slidesCount ?? (server.id ? slideCountsRef.current.get(server.id) : undefined) ?? 0;
         return {
@@ -1042,7 +1060,8 @@ export const CourseEditorProvider: React.FC<{
         : [];
       const nextLessons = listChanged ? [...localOrder, ...mergedById.values()] : merged;
 
-      suppressUnsavedTrackingRef.current = !editedDuringSave;
+      suppressUnsavedTrackingRef.current = true;
+      courseDirtyRef.current = currentEditor.courseData !== editor.courseData || listChanged;
       lessonsRef.current = nextLessons;
       setLessons(nextLessons);
       if (acknowledgedDraft && draftStillOpen && editedDuringSave) {
@@ -1145,6 +1164,7 @@ export const CourseEditorProvider: React.FC<{
         isLessonModalOpen,
         isLessonContentLoading,
         setIsLessonModalOpen,
+        cancelLessonEdit,
         isBankModalOpen,
         setIsBankModalOpen,
         isQuestionBankModalOpen,

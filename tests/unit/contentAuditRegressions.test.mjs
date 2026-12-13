@@ -434,6 +434,7 @@ test('saving a lesson closes and resets the modal, blocks autosave on open modal
  const requests = [];
  let versionCounter = 1;
  let serverLessons = [];
+ let serverSchoolIds = [];
  const { CourseEditorProvider } = load('../../src/components/course-editor/CourseEditorContext.tsx', {
   react,
   'next/navigation': { useSearchParams: () => new URLSearchParams('id=physics-course'), useRouter: () => ({ push() {} }) },
@@ -459,9 +460,12 @@ test('saving a lesson closes and resets the modal, blocks autosave on open modal
     updatedAt: `2026-11-15T10:00:0${versionCounter}.000Z`,
    }));
    versionCounter += 1;
+   if (body.schoolIds !== undefined) serverSchoolIds = body.schoolIds;
    return new Response(JSON.stringify({
     updatedAt: `2026-11-15T10:00:0${versionCounter}.000Z`,
     lessons: serverLessons,
+    schools: serverSchoolIds.map(id => ({ id })),
+    schoolId: serverSchoolIds[0] || null,
    }));
   } },
  });
@@ -514,6 +518,17 @@ test('saving a lesson closes and resets the modal, blocks autosave on open modal
  assert.equal(editor.lessons[0].id, firstLessonId);
  assert.equal(editor.lessons[0].title, 'Work, Energy & Power');
  assert.equal(editor.lessons[1].title, 'Gravitation');
+ // Save a school change and undo it in the same editor session.
+ editor.setCourseData(previous => ({ ...previous, schoolIds: ['school-a'] }));
+ editor = render();
+ await editor.handleSubmit(undefined, true);
+ editor = render();
+ assert.deepEqual(requests.at(-1).body.schoolIds, ['school-a']);
+ editor.setCourseData(previous => ({ ...previous, schoolIds: [] }));
+ editor = render();
+ await editor.handleSubmit(undefined, true);
+ assert.deepEqual(requests.at(-1).body.schoolIds, []);
+ assert.equal(requests.at(-1).body.isCentral, true);
  assert.notEqual(editor.lessons[1].id, firstLessonId);
 
  // 4. Import a third lesson via addImportedLesson -> gets a distinct newLessonId and preserves previous lessons

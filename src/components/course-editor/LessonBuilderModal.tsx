@@ -45,7 +45,7 @@ export const LessonBuilderModal: React.FC<{ fullPage?: boolean }> = ({ fullPage 
     setActiveTab: setContextActiveTab,
     isLessonModalOpen,
     isLessonContentLoading,
-    setIsLessonModalOpen,
+    cancelLessonEdit,
     metadataExcelRef,
     questionsExcelRef,
     assignmentsExcelRef,
@@ -95,7 +95,7 @@ export const LessonBuilderModal: React.FC<{ fullPage?: boolean }> = ({ fullPage 
   if (!isLessonModalOpen || !mounted || !currentLesson) return null;
 
   const closeEditor = () => {
-    setIsLessonModalOpen(false);
+    cancelLessonEdit();
     if (fullPage) router.push(`/${role === 'SUPER_ADMIN' ? 'super-admin' : 'school-admin'}/courses/edit?id=${courseId}`);
   };
   const tabTitles: Record<string, string[]> = {

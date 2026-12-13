@@ -38,6 +38,8 @@ export interface Lesson {
   createdAt?: string | Date;
   updatedAt?: string;
   slidesCount?: number;
+  questionsCount?: number;
+  assignmentsCount?: number;
   isContentLoaded?: boolean;
 }
 
@@ -67,6 +69,7 @@ export interface CourseEditorContextType {
   availableMetadata: { domains: string[]; standards: string[]; indicators: string[]; outcomes: string[] };
   setAvailableMetadata: React.Dispatch<React.SetStateAction<{ domains: string[]; standards: string[]; indicators: string[]; outcomes: string[] }>>;
   setIsLessonModalOpen: (open: boolean) => void;
+  cancelLessonEdit: () => void;
   isBankModalOpen: boolean;
   setIsBankModalOpen: React.Dispatch<React.SetStateAction<boolean>>;
   isQuestionBankModalOpen: boolean;

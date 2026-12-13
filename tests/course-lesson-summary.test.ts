@@ -17,8 +17,16 @@ test("buildCourseLessonSummary keeps list metadata without parsing heavy lesson 
 
   assert.equal(summary.id, "lesson-1");
   assert.equal(summary.slidesCount, 2);
+  assert.equal(summary.questionsCount, 1);
+  assert.equal(summary.assignmentsCount, 1);
   assert.equal((summary as any).questions, undefined);
   assert.equal((summary as any).assignments, undefined);
   assert.equal((summary as any).attachments, undefined);
   assert.equal((summary as any).slides, undefined);
+});
+
+test('summary counts from the server survive placeholder content arrays', () => {
+  const summary = buildCourseLessonSummary({ id: 'lesson', questions: [], assignments: [], questionsCount: 10, assignmentsCount: 12 });
+  assert.equal(summary.questionsCount, 10);
+  assert.equal(summary.assignmentsCount, 12);
 });

@@ -25,6 +25,8 @@ export function buildCourseLessonSummary(lesson: any) {
     createdAt: lesson.createdAt,
     updatedAt: lesson.updatedAt,
     slidesCount,
+    questionsCount: lesson.questionsCount == null ? parseLessonJsonArray(lesson.questions).length : Number(lesson.questionsCount) || 0,
+    assignmentsCount: lesson.assignmentsCount == null ? parseLessonJsonArray(lesson.assignments).length : Number(lesson.assignmentsCount) || 0,
     isContentLoaded: false,
   };
 }
