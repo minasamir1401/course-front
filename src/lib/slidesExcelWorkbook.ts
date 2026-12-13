@@ -1210,8 +1210,10 @@ const parseQuestionSheet = (sheet: XLSX.WorkSheet, currentList: any[], language:
   const headersNorm = (rows[0] || []).map(normalizeHeader);
   const isSlideSchema = headersNorm.some(h => h.includes('block type') || h.includes('slide kind'));
   if (isSlideSchema) {
-    const res = planSlidesImport(rows, [], { canDelete: false, language, importAsNew: true });
+    const res = planSlidesImport(rows, currentList, { canDelete: false, language, importAsNew: currentList.length === 0 });
+    const savedQuestions = new Map(currentList.map(item => [String(item.id ?? item.blockId ?? item._id), item]));
     return res.slides.map(s => ({
+      ...savedQuestions.get(String(s.id ?? s.blockId ?? s._id)),
       id: s.id,
       type: s.label || 'MCQ',
       text: s.content || s.text || s.title || '',

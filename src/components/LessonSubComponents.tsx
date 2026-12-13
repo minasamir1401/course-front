@@ -6,6 +6,7 @@ import HtmlRenderer from "@/components/HtmlRenderer";
 import { InteractiveTag } from "@/components/InteractiveTag";
 import AnimatedFeedback from "@/components/AnimatedFeedback";
 import { createPortal } from "react-dom";
+import { visibleLessonSections } from '@/lib/lessonSections';
 
 export const normalizeAnswerGlobal = (value: any) => {
   const norm = String(value ?? '').trim().toLowerCase();
@@ -347,21 +348,7 @@ export const ItemSectionsBubbles = ({ item, isSubmitted, language, filterType = 
     EXPLANATION: { icon: BookOpen, bg: "bg-indigo-50", text: "text-indigo-700", border: "border-indigo-200", label: language === 'ar' ? "شرح مفصل" : "Explanation" }
   };
 
-  if (!item?.sections || item.sections.length === 0) return null;
-
-  let filteredSections = item.sections.filter((sec: any) => sec.type !== 'FEEDBACK' && sec.type !== 'EXPLANATION');
-  if (filterType === 'HINT_ONLY') {
-    filteredSections = filteredSections.filter((sec: any) => sec.type === 'HINT');
-  } else if (filterType === 'PRE_QUESTION_ONLY') {
-    filteredSections = filteredSections.filter((sec: any) => sec.type === 'WARNING');
-  } else if (filterType === 'POST_ANSWER_ONLY') {
-    filteredSections = filteredSections.filter((sec: any) => sec.type !== 'HINT' && sec.type !== 'WARNING');
-  }
-
-  if (filteredSections.length === 0) return null;
-
-  // Only show non-HINT/WARNING sections if submitted.
-  const sectionsToShow = filteredSections.filter((sec: any) => sec.type === 'HINT' || sec.type === 'WARNING' || isSubmitted);
+  const sectionsToShow = visibleLessonSections(item, isSubmitted, filterType);
 
   if (sectionsToShow.length === 0) return null;
 

@@ -519,6 +519,7 @@ test('browser DOM tests verify syncRichTextFormatting (block styles, single-word
 test('LessonSubComponents bilingual grading grades English and Arabic answers accurately', () => {
   const React = { createElement: () => null };
   const sub = loadTs('../../src/components/LessonSubComponents.tsx', {
+    '@/lib/lessonSections': loadTs('../../src/lib/lessonSections.ts'),
     react: React,
     'react-dom': { createPortal: (x) => x },
     'lucide-react': new Proxy({}, { get: () => () => null }),

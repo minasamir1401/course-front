@@ -40,6 +40,17 @@ function roundtripWorkbook(wb) {
   return XLSX.read(buf, { type: 'buffer' });
 }
 
+test('full lesson imports update question slide schemas while retaining saved identities', () => {
+  const question = { id: 'saved-question', type: 'MCQ', label: 'MCQ', text: 'Original', content: 'Original', options: ['4', '5'], correctAnswer: '4' };
+  const sheet = buildSlidesWorkbook([{ ...question, type: 'QUESTION', content: 'Edited' }], 'en');
+  const workbook = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(workbook, sheet.Sheets[sheet.SheetNames[0]], 'Questions');
+  const imported = importFullLessonWorkbook(roundtripWorkbook(workbook), { questions: [question], slides: [], assignments: [] }, 'en');
+  assert.equal(imported.questions.length, 1);
+  assert.equal(imported.questions[0].id, question.id);
+  assert.equal(imported.questions[0].text, 'Edited');
+});
+
 test('HTML table helpers convert between pipe syntax, [TABLE] tags, and safe HTML tables', () => {
   const html = pipeTextToHtmlTable('Quantity & Sign | Unit <SI>\nForce | Newton');
   assert.match(html, /<table/i);

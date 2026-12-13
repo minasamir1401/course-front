@@ -615,7 +615,7 @@ export const CourseEditorProvider: React.FC<{
                   try { parsedSections = JSON.parse(parsedSections); } catch (e) { parsedSections = []; }
                 }
                 if (!Array.isArray(parsedSections)) parsedSections = [];
-                return { ...slide, id: slide.id || slide._id, sections: parsedSections };
+                return { ...slide, id: slide.id ?? slide.blockId ?? slide._id, sections: parsedSections };
               }),
             };
           })

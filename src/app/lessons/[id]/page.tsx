@@ -13,6 +13,7 @@ import ConfirmDialog from "@/components/student/ConfirmDialog";
 import LessonSaveStatus from "@/components/LessonSaveStatus";
 import LessonAccessState from "@/components/LessonAccessState";
 import { useLessonPlayer } from './hooks/useLessonPlayer';
+import { visibleLessonSections } from '@/lib/lessonSections';
 import React, { useState, useEffect, useRef } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { API_URL } from '@/lib/api';
@@ -473,7 +474,7 @@ export default function LessonPlayerPage() {
                       </div>
                     </div>
                   )}
-                  {isQuestionLike(lesson.slides[currentSlideIndex]) && slideSubmitted[currentSlideIndex] && (lesson.slides[currentSlideIndex].explanation || lesson.slides[currentSlideIndex].explanationEn) && (
+                  {(!isQuestionLike(lesson.slides[currentSlideIndex]) || slideSubmitted[currentSlideIndex]) && !visibleLessonSections(lesson.slides[currentSlideIndex], true).some(section => section.type === 'EXPLANATION') && (lesson.slides[currentSlideIndex].explanation || lesson.slides[currentSlideIndex].explanationEn) && (
                     <div className="w-full mt-4 p-5 bg-blue-50 border-2 border-blue-100 rounded-2xl text-blue-900 animate-in slide-in-from-top-4 fade-in duration-700 delay-200 text-start shadow-sm">
                       <div className="flex items-center gap-2 mb-2 font-black text-blue-700">
                         <Info className="w-5 h-5 shrink-0" />
@@ -780,7 +781,7 @@ export default function LessonPlayerPage() {
                             </div>
                           </div>
                         )}
-                        {assignmentSubmitted[currentAssignmentIndex] && (lesson.assignments[currentAssignmentIndex].explanation || lesson.assignments[currentAssignmentIndex].explanationEn) && (
+                        {assignmentSubmitted[currentAssignmentIndex] && !visibleLessonSections(lesson.assignments[currentAssignmentIndex], true).some(section => section.type === 'EXPLANATION') && (lesson.assignments[currentAssignmentIndex].explanation || lesson.assignments[currentAssignmentIndex].explanationEn) && (
                           <div className="w-full mb-6 mt-2 p-5 bg-blue-50 border-2 border-blue-100 rounded-2xl text-blue-900 animate-in slide-in-from-top-4 fade-in duration-700 delay-200 text-start shadow-sm">
                             <div className="flex items-center gap-2 mb-2 font-black text-blue-700">
                               <Info className="w-5 h-5 shrink-0" />
@@ -1093,7 +1094,7 @@ export default function LessonPlayerPage() {
                             </div>
                           </div>
                         )}
-                        {quizSubmitted[currentQuestionIndex] && (lesson.questions[currentQuestionIndex].explanation || lesson.questions[currentQuestionIndex].explanationEn) && (
+                        {quizSubmitted[currentQuestionIndex] && !visibleLessonSections(lesson.questions[currentQuestionIndex], true).some(section => section.type === 'EXPLANATION') && (lesson.questions[currentQuestionIndex].explanation || lesson.questions[currentQuestionIndex].explanationEn) && (
                           <div className="w-full mb-6 mt-2 p-5 bg-blue-50 border-2 border-blue-100 rounded-2xl text-blue-900 animate-in slide-in-from-top-4 fade-in duration-700 delay-200 text-start shadow-sm">
                             <div className="flex items-center gap-2 mb-2 font-black text-blue-700">
                               <Info className="w-5 h-5 shrink-0" />
