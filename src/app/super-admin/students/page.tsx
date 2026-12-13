@@ -1,6 +1,6 @@
 "use client";
 import DirectoryPager from '@/components/DirectoryPager';
-import { scopeKeys, type StudentContentScope } from '@/lib/studentContentScope';
+import { hasContentSelection, type StudentContentScope } from '@/lib/studentContentScope';
 import StudentContentAccessField from '@/components/StudentContentAccessField';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 
@@ -275,7 +275,7 @@ export default function StudentsManagement() {
                       {schools.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
                     </select>
                   </div>
-                  <StudentContentAccessField checked={formData.allStudentContent} scope={formData.studentContentScope} onScopeChange={studentContentScope => setFormData(current => ({ ...current, studentContentScope }))} onChange={checked => setFormData(current => ({ ...current, allStudentContent: checked }))} />
+                  <StudentContentAccessField schoolId={formData.schoolId} defaultGrade={formData.grade} checked={formData.allStudentContent} scope={formData.studentContentScope} onScopeChange={studentContentScope => setFormData(current => ({ ...current, studentContentScope }))} onChange={checked => setFormData(current => ({ ...current, allStudentContent: checked }))} />
                 </div>
 
                 <div className="space-y-4 p-4 bg-white/2 rounded-2xl border border-white/5">
@@ -302,7 +302,7 @@ export default function StudentsManagement() {
                   </div>
                 </div>
 
-                <button disabled={isSubmitting || (formData.allStudentContent && !!formData.studentContentScope && !scopeKeys.some(key => formData.studentContentScope![key].length))} className="w-full bg-blue-600 text-white font-bold py-4 rounded-xl mt-4 transition-all hover:scale-[1.02] active:scale-95 disabled:opacity-50 shadow-xl shadow-blue-900/20">
+                <button disabled={isSubmitting || (formData.allStudentContent && !!formData.studentContentScope && !hasContentSelection(formData.studentContentScope))} className="w-full bg-blue-600 text-white font-bold py-4 rounded-xl mt-4 transition-all hover:scale-[1.02] active:scale-95 disabled:opacity-50 shadow-xl shadow-blue-900/20">
                   {isSubmitting ? t('superAdmin.studentsPage.saving') : (isEditMode ? t('superAdmin.studentsPage.saveChanges') : t('superAdmin.studentsPage.confirmRegister'))}
                 </button>
               </form>

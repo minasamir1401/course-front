@@ -1,6 +1,6 @@
 "use client";
 import DirectoryPager from "@/components/DirectoryPager";
-import { scopeKeys, type StudentContentScope } from '@/lib/studentContentScope';
+import { hasContentSelection, type StudentContentScope } from '@/lib/studentContentScope';
 import StudentContentAccessField from '@/components/StudentContentAccessField';
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 
@@ -514,7 +514,7 @@ export default function SchoolManagementPage() {
                           <option value="الصف الثالث الثانوي">{language === 'ar' ? "الثالث الثانوي" : "Grade 12"}</option>
                         </optgroup>
                       </select>
-                      <StudentContentAccessField checked={formData.allStudentContent} scope={formData.studentContentScope} onScopeChange={studentContentScope => setFormData(current => ({ ...current, studentContentScope }))} onChange={checked => setFormData(current => ({ ...current, allStudentContent: checked }))} />
+                      <StudentContentAccessField schoolId={String(id || '')} defaultGrade={formData.grade} checked={formData.allStudentContent} scope={formData.studentContentScope} onScopeChange={studentContentScope => setFormData(current => ({ ...current, studentContentScope }))} onChange={checked => setFormData(current => ({ ...current, allStudentContent: checked }))} />
                     </div>
                   )}
 
@@ -531,7 +531,7 @@ export default function SchoolManagementPage() {
                 </div>
 
                 <button 
-                  disabled={isSubmitting || (formData.allStudentContent && !!formData.studentContentScope && !scopeKeys.some(key => formData.studentContentScope![key].length))}
+                  disabled={isSubmitting || (formData.allStudentContent && !!formData.studentContentScope && !hasContentSelection(formData.studentContentScope))}
                   className="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3.5 rounded-xl mt-4 transition-all disabled:opacity-50 shadow-lg shadow-indigo-600/10 cursor-pointer"
                 >
                   {isSubmitting ? t('superAdmin.schoolDetails.saving') : t('superAdmin.schoolDetails.save')}

@@ -1,7 +1,7 @@
 "use client";
 import AdminFormOverlay from '@/components/AdminFormOverlay';
 import DirectoryPager from '@/components/DirectoryPager';
-import { scopeKeys, type StudentContentScope } from '@/lib/studentContentScope';
+import { hasContentSelection, type StudentContentScope } from '@/lib/studentContentScope';
 import StudentContentAccessField from '@/components/StudentContentAccessField';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 
@@ -784,6 +784,7 @@ function UsersManagementContent() {
                   <label className="block text-sm font-bold text-slate-500 mb-2">{t('usersPage.school')}</label>
                   <select
                     required={requiresSchool}
+                    aria-label={t('usersPage.school')}
                     value={formData.schoolId}
                     onChange={(e) => setFormData({ ...formData, schoolId: e.target.value })}
                     className="w-full bg-white border border-slate-200 rounded-xl py-3 px-4 text-slate-800 outline-none focus:border-indigo-500 focus:ring-4 focus:ring-indigo-50 transition-all"
@@ -813,9 +814,9 @@ function UsersManagementContent() {
                     </select>
                   </div>
                 )}
-                {formData.role === 'STUDENT' && <StudentContentAccessField checked={formData.allStudentContent} scope={formData.studentContentScope} onScopeChange={studentContentScope => setFormData(current => ({ ...current, studentContentScope }))} onChange={checked => setFormData(current => ({ ...current, allStudentContent: checked }))} />}
+                {formData.role === 'STUDENT' && <StudentContentAccessField schoolId={formData.schoolId} defaultGrade={formData.grade} checked={formData.allStudentContent} scope={formData.studentContentScope} onScopeChange={studentContentScope => setFormData(current => ({ ...current, studentContentScope }))} onChange={checked => setFormData(current => ({ ...current, allStudentContent: checked }))} />}
                 <button
-                  disabled={isSubmitting || (formData.allStudentContent && !!formData.studentContentScope && !scopeKeys.some(key => formData.studentContentScope![key].length))}
+                  disabled={isSubmitting || (formData.allStudentContent && !!formData.studentContentScope && !hasContentSelection(formData.studentContentScope))}
                   className="w-full bg-indigo-600 text-white font-black py-4 rounded-xl mt-6 transition-all hover:bg-indigo-700 disabled:opacity-50 shadow-xl shadow-indigo-600/10 active:scale-95"
                 >
                   {isSubmitting ? t('usersPage.creatingBtn') : t('usersPage.createBtn')}
@@ -1147,6 +1148,7 @@ function UsersManagementContent() {
                   <label className="block text-sm font-bold text-slate-500 mb-2">{t('usersPage.school')}</label>
                   <select
                     required={requiresSchool}
+                    aria-label={t('usersPage.school')}
                     value={formData.schoolId}
                     onChange={(e) => setFormData({ ...formData, schoolId: e.target.value })}
                     className="w-full bg-white border border-slate-200 rounded-xl py-3 px-4 text-slate-800 outline-none focus:border-indigo-500 focus:ring-4 focus:ring-indigo-50 transition-all"
@@ -1168,9 +1170,9 @@ function UsersManagementContent() {
                     </select>
                   </div>
                 )}
-                {formData.role === 'STUDENT' && <StudentContentAccessField checked={formData.allStudentContent} scope={formData.studentContentScope} onScopeChange={studentContentScope => setFormData(current => ({ ...current, studentContentScope }))} onChange={checked => setFormData(current => ({ ...current, allStudentContent: checked }))} />}
+                {formData.role === 'STUDENT' && <StudentContentAccessField schoolId={formData.schoolId} defaultGrade={formData.grade} checked={formData.allStudentContent} scope={formData.studentContentScope} onScopeChange={studentContentScope => setFormData(current => ({ ...current, studentContentScope }))} onChange={checked => setFormData(current => ({ ...current, allStudentContent: checked }))} />}
                 <button
-                  disabled={isSubmitting || (formData.allStudentContent && !!formData.studentContentScope && !scopeKeys.some(key => formData.studentContentScope![key].length))}
+                  disabled={isSubmitting || (formData.allStudentContent && !!formData.studentContentScope && !hasContentSelection(formData.studentContentScope))}
                   className="w-full bg-indigo-600 text-white font-black py-4 rounded-xl mt-6 transition-all hover:bg-indigo-700 disabled:opacity-50 shadow-xl shadow-indigo-600/10 active:scale-95"
                 >
                   {isSubmitting ? (language === 'ar' ? 'جاري الحفظ...' : 'Saving...') : (language === 'ar' ? 'حفظ التعديلات' : 'Save Changes')}

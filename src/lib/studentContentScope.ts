@@ -1,5 +1,10 @@
-export const scopeKeys = ['grades', 'courseIds', 'lessonIds', 'examIds', 'clusterIds', 'activityIds', 'competitionIds'] as const;
-export type StudentContentScope = Record<typeof scopeKeys[number], string[]>;
-export const emptyContentScope = (): StudentContentScope => ({ grades: [], courseIds: [], lessonIds: [], examIds: [], clusterIds: [], activityIds: [], competitionIds: [] });
+export const grantKeys = ['grades', 'courseIds', 'lessonIds', 'examIds', 'clusterIds', 'activityIds', 'competitionIds'] as const;
+export const excludedKeys = ['excludedCourseIds', 'excludedLessonIds', 'excludedExamIds', 'excludedClusterIds', 'excludedActivityIds', 'excludedCompetitionIds'] as const;
+export const scopeKeys = [...grantKeys, 'schoolIds', ...excludedKeys] as const;
+export type StudentContentScope = Record<typeof scopeKeys[number], string[]> & { allContent: boolean };
+export const emptyContentScope = (): StudentContentScope => ({ grades: [], courseIds: [], lessonIds: [], examIds: [], clusterIds: [], activityIds: [], competitionIds: [], schoolIds: [], excludedCourseIds: [], excludedLessonIds: [], excludedExamIds: [], excludedClusterIds: [], excludedActivityIds: [], excludedCompetitionIds: [], allContent: false });
+export const normalizeContentScope = (scope: StudentContentScope): StudentContentScope => ({ ...emptyContentScope(), ...scope });
+export const hasContentSelection = (scope: StudentContentScope | null) => !scope || scope.allContent || grantKeys.some(key => scope[key]?.length);
 export const contentKinds = { course: 'courseIds', lesson: 'lessonIds', exam: 'examIds', cluster: 'clusterIds', activity: 'activityIds', competition: 'competitionIds' } as const;
+export const excludedKinds = { course: 'excludedCourseIds', lesson: 'excludedLessonIds', exam: 'excludedExamIds', cluster: 'excludedClusterIds', activity: 'excludedActivityIds', competition: 'excludedCompetitionIds' } as const;
 export const contentGrades = ['الصف الأول الابتدائي', 'الصف الثاني الابتدائي', 'الصف الثالث الابتدائي', 'الصف الرابع الابتدائي', 'الصف الخامس الابتدائي', 'الصف السادس الابتدائي', 'الصف الأول الإعدادي', 'الصف الثاني الإعدادي', 'الصف الثالث الإعدادي', 'الصف الأول الثانوي', 'الصف الثاني الثانوي', 'الصف الثالث الثانوي'];
