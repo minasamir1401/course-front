@@ -12,8 +12,8 @@ import { studentContentText, studentGradeLabel } from '@/lib/studentLocale';
 import { useLanguage } from '@/contexts/LanguageContext';
 import styles from './CoursesPage.module.css';
 
-type Course={id:string;title:string;subject?:string;coverImage?:string;course?:{coverImage?:string};image?:string;thumbnail?:string;courseImage?:string;progressPercent?:number;totalLessons?:number;lessonsCount?:number;completedLessonsCount?:number};
-type Stats={name?:string;grade?:string;overallCourseProgress?:number;avgScore?:number|null;passRate?:number|null;totalExams?:number;courseProgresses?:Course[]};
+type Course={id:string;title:string;subject?:string;grade?:string;schoolName?:string;coverImage?:string;course?:{coverImage?:string};image?:string;thumbnail?:string;courseImage?:string;progressPercent?:number;totalLessons?:number;lessonsCount?:number;completedLessonsCount?:number};
+type Stats={name?:string;grade?:string;allStudentContent?:boolean;overallCourseProgress?:number;avgScore?:number|null;passRate?:number|null;totalExams?:number;courseProgresses?:Course[]};
 type Status=''|'IN_PROGRESS'|'COMPLETED'|'NOT_STARTED';
 const progressOf=(course:Course)=>Math.max(0,Math.min(100,Number(course.progressPercent)||0));
 const statusOf=(course:Course):Exclude<Status,''>=>progressOf(course)>=100?'COMPLETED':progressOf(course)>0?'IN_PROGRESS':'NOT_STARTED';
@@ -58,9 +58,10 @@ export default function CoursesPage() {
       <div className={styles.resultsLine}><p role="status">{error&&!stats?'—':loading&&!stats?txt('جارٍ تحميل المقررات…','Loading courses…'):`${number(visible.length)} ${txt('مقرر','courses')}`}</p>{(search||subject||status)&&<button type="button" onClick={reset}>{txt('مسح الفلاتر','Clear filters')}</button>}</div>
       {loading&&!stats?<div className={styles.grid} aria-hidden="true">{[0,1,2,3].map(key=><div className={styles.skeleton} key={key}/>)}</div>:visible.length?<div className={styles.grid}>{visible.map((course,index)=>{
         const progress=progressOf(course),state=statusOf(course),artwork=getSubjectArtwork(course.subject,course.title);
+        const grade = stats?.allStudentContent ? course.grade : stats?.grade;
         return <article className={styles.card} key={course.id}>
           <div className={styles.cover}><SubjectArtwork subject={course.subject} title={course.title} coverImage={course.coverImage||course.course?.coverImage||course.image||course.thumbnail||course.courseImage} priority={index<4}/><span className={styles.status} data-state={state}><span aria-hidden="true"/>{states[state]}</span></div>
-          <div className={styles.cardBody}><h2><bdi>{studentContentText(course,'title',language)}</bdi></h2><p className={styles.meta}>{course.subject?(artwork.key==='general'?course.subject:(ar?artwork.ar:artwork.en)):txt('مقرر دراسي','Course')}{stats?.grade&&<> · <bdi>{studentGradeLabel(stats.grade,language)}</bdi></>} · {number(course.totalLessons||course.lessonsCount||0)} {txt('درس','lessons')}</p>
+          <div className={styles.cardBody}><h2><bdi>{studentContentText(course,'title',language)}</bdi></h2><p className={styles.meta}>{course.subject?(artwork.key==='general'?course.subject:(ar?artwork.ar:artwork.en)):txt('مقرر دراسي','Course')}{grade && <> · <bdi>{studentGradeLabel(grade,language)}</bdi></>}{course.schoolName && <> · <bdi>{course.schoolName}</bdi></>} · {number(course.totalLessons||course.lessonsCount||0)} {txt('درس','lessons')}</p>
             <div className={styles.progressRow}><progress max={100} value={progress} aria-label={course.title}/><strong dir="ltr" className="student-number">{number(progress)}%</strong></div>
             <Link className={styles.courseLink} href={`/courses/${course.id}`}>{progress===0?<Play size={14} aria-hidden="true"/>:ar?<ArrowLeft size={15} aria-hidden="true"/>:<ArrowRight size={15} aria-hidden="true"/>}{progress>=100?txt('مراجعة المقرر','Review course'):progress>0?txt('متابعة التعلم','Continue learning'):txt('ابدأ الآن','Start learning')}</Link>
           </div>

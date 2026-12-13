@@ -1,5 +1,6 @@
 "use client";
 import DirectoryPager from '@/components/DirectoryPager';
+import StudentContentAccessField from '@/components/StudentContentAccessField';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 
 
@@ -15,6 +16,7 @@ import { startImpersonation } from '@/lib/auth';
 import { useLanguage } from "@/contexts/LanguageContext";
 
 type UserRole = 'SCHOOL_ADMIN' | 'TEACHER' | 'STUDENT' | 'SUPER_ADMIN' | 'EXAM_SUPERVISOR';
+const emptyUserForm = { name: '', username: '', password: '', schoolId: '', role: 'SCHOOL_ADMIN' as UserRole, grade: '', allStudentContent: false };
 
 export default function UsersManagement() {
   return (
@@ -80,14 +82,8 @@ function UsersManagementContent() {
   // Modal states
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [formData, setFormData] = useState({
-    name: "",
-    username: "",
-    password: "",
-    schoolId: "",
-    role: "SCHOOL_ADMIN" as UserRole,
-    grade: ""
-  });
+  const [formData, setFormData] = useState(emptyUserForm);
+  const requiresSchool = formData.role !== 'SUPER_ADMIN' && !(formData.role === 'STUDENT' && formData.allStudentContent);
 
   const searchParams = useSearchParams();
   const roleParam = searchParams.get('role');
@@ -171,7 +167,7 @@ function UsersManagementContent() {
 
   const handleAddUser = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!formData.schoolId && formData.role !== 'SUPER_ADMIN') {
+    if (!formData.schoolId && requiresSchool) {
       showToast(t('usersPage.selectSchoolError') || 'Please select a school', 'error');
       return;
     }
@@ -185,12 +181,12 @@ function UsersManagementContent() {
           "Content-Type": "application/json",
           "Authorization": `Bearer ${token}`
         },
-        body: JSON.stringify(formData)
+        body: JSON.stringify({ ...formData, schoolId: formData.schoolId || null })
       });
 
       if (res.ok) {
         setIsModalOpen(false);
-        setFormData({ name: "", username: "", password: "", schoolId: "", role: "SCHOOL_ADMIN", grade: "" });
+        setFormData(emptyUserForm);
         fetchData();
         showToast(t('usersPage.createSuccess') || 'User created successfully', 'success');
       } else {
@@ -215,7 +211,8 @@ function UsersManagementContent() {
       password: "", // Leave empty unless changing
       schoolId: user.schoolId || "",
       role: user.role,
-      grade: user.grade || ""
+      grade: user.grade || "",
+      allStudentContent: user.allStudentContent === true
     });
     setEditModalOpen(true);
   };
@@ -223,7 +220,7 @@ function UsersManagementContent() {
   const handleEditUser = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedUser) return;
-    if (!formData.schoolId && formData.role !== 'SUPER_ADMIN') {
+    if (!formData.schoolId && requiresSchool) {
       showToast(t('usersPage.selectSchoolError') || 'Please select a school', 'error');
       return;
     }
@@ -231,7 +228,7 @@ function UsersManagementContent() {
     setIsSubmitting(true);
     const token = localStorage.getItem("super_admin_token");
     try {
-      const payload: any = { ...formData };
+      const payload: any = { ...formData, schoolId: formData.schoolId || null };
       if (!payload.password) delete payload.password; // Don't send empty password
 
       const res = await apiFetch(`${API_URL}/admin/users/${selectedUser.id}`, {
@@ -593,7 +590,7 @@ function UsersManagementContent() {
                 </button>
               )}
               <button
-                onClick={() => setIsModalOpen(true)}
+                onClick={() => { setFormData(emptyUserForm); setIsModalOpen(true); }}
                 className="bg-indigo-600 hover:bg-indigo-700 text-white px-6 py-3 rounded-2xl font-bold flex items-center justify-center gap-2 transition-all shadow-xl shadow-indigo-600/10 hover:scale-105 active:scale-95 text-sm sm:text-base cursor-pointer w-full sm:w-auto"
               >
                 <Plus className="w-5 h-5" />
@@ -773,7 +770,7 @@ function UsersManagementContent() {
                   <label className="block text-sm font-bold text-slate-500 mb-2">{t('usersPage.role')}</label>
                   <select
                     value={formData.role}
-                    onChange={(e) => setFormData({ ...formData, role: e.target.value as UserRole })}
+                    onChange={(e) => setFormData({ ...formData, role: e.target.value as UserRole, allStudentContent: false })}
                     className="w-full bg-white border border-slate-200 rounded-xl py-3 px-4 text-slate-800 outline-none focus:border-indigo-500 focus:ring-4 focus:ring-indigo-50 transition-all"
                   >
                     <option value="SCHOOL_ADMIN">{t('usersPage.schoolAdmin')}</option>
@@ -785,7 +782,7 @@ function UsersManagementContent() {
                 <div>
                   <label className="block text-sm font-bold text-slate-500 mb-2">{t('usersPage.school')}</label>
                   <select
-                    required={formData.role !== 'SUPER_ADMIN'}
+                    required={requiresSchool}
                     value={formData.schoolId}
                     onChange={(e) => setFormData({ ...formData, schoolId: e.target.value })}
                     className="w-full bg-white border border-slate-200 rounded-xl py-3 px-4 text-slate-800 outline-none focus:border-indigo-500 focus:ring-4 focus:ring-indigo-50 transition-all"
@@ -815,6 +812,7 @@ function UsersManagementContent() {
                     </select>
                   </div>
                 )}
+                {formData.role === 'STUDENT' && <StudentContentAccessField checked={formData.allStudentContent} onChange={checked => setFormData(current => ({ ...current, allStudentContent: checked }))} />}
                 <button
                   disabled={isSubmitting}
                   className="w-full bg-indigo-600 text-white font-black py-4 rounded-xl mt-6 transition-all hover:bg-indigo-700 disabled:opacity-50 shadow-xl shadow-indigo-600/10 active:scale-95"
@@ -1137,7 +1135,7 @@ function UsersManagementContent() {
                   <label className="block text-sm font-bold text-slate-500 mb-2">{t('usersPage.role')}</label>
                   <select
                     value={formData.role}
-                    onChange={(e) => setFormData({ ...formData, role: e.target.value as UserRole })}
+                    onChange={(e) => setFormData({ ...formData, role: e.target.value as UserRole, allStudentContent: false })}
                     className="w-full bg-white border border-slate-200 rounded-xl py-3 px-4 text-slate-800 outline-none focus:border-indigo-500 focus:ring-4 focus:ring-indigo-50 transition-all"
                   >
                     <option value="SCHOOL_ADMIN">{t('usersPage.schoolAdmin')}</option>
@@ -1149,7 +1147,7 @@ function UsersManagementContent() {
                 <div>
                   <label className="block text-sm font-bold text-slate-500 mb-2">{t('usersPage.school')}</label>
                   <select
-                    required={formData.role !== 'SUPER_ADMIN'}
+                    required={requiresSchool}
                     value={formData.schoolId}
                     onChange={(e) => setFormData({ ...formData, schoolId: e.target.value })}
                     className="w-full bg-white border border-slate-200 rounded-xl py-3 px-4 text-slate-800 outline-none focus:border-indigo-500 focus:ring-4 focus:ring-indigo-50 transition-all"
@@ -1171,6 +1169,7 @@ function UsersManagementContent() {
                     </select>
                   </div>
                 )}
+                {formData.role === 'STUDENT' && <StudentContentAccessField checked={formData.allStudentContent} onChange={checked => setFormData(current => ({ ...current, allStudentContent: checked }))} />}
                 <button
                   disabled={isSubmitting}
                   className="w-full bg-indigo-600 text-white font-black py-4 rounded-xl mt-6 transition-all hover:bg-indigo-700 disabled:opacity-50 shadow-xl shadow-indigo-600/10 active:scale-95"

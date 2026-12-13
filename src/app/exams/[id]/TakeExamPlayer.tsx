@@ -168,6 +168,10 @@ export default function TakeExamPlayer({ id, isPreviewMode, subExamId, moduleId,
 
   // Exam data
   const [exam, setExam] = useState<any>(null);
+  const draftKey = !isPreviewMode && exam?.studentAttemptOwnerId
+    ? `exam_${exam.studentAttemptOwnerId}_${id}_${subExamId || moduleId || 'root'}`
+    : null;
+  const duration = exam?.duration;
   const [loading, setLoading] = useState(true);
 
   // Gatekeeper state
@@ -247,31 +251,24 @@ export default function TakeExamPlayer({ id, isPreviewMode, subExamId, moduleId,
 
   // Load saved progress when exam data is ready
   useEffect(() => {
-    if (exam && !isPreviewMode) {
-      try {
-        const savedAnswers = localStorage.getItem(`exam_${id}_${subExamId || "root"}_answers`);
-        if (savedAnswers) setAnswers(JSON.parse(savedAnswers));
-        const savedReviewFlags = localStorage.getItem(`exam_${id}_${subExamId || "root"}_review_flags`);
-        if (savedReviewFlags) setReviewFlags(JSON.parse(savedReviewFlags));
-        const savedTime = localStorage.getItem(`exam_${id}_${subExamId || "root"}_time`);
-        if (savedTime && parseInt(savedTime) > 0) {
-          setTimeLeft(parseInt(savedTime));
-        } else {
-          setTimeLeft(exam.duration * 60);
-        }
-      } catch (e) {
-        setTimeLeft(exam.duration * 60);
-      }
-    } else if (exam && isPreviewMode) {
-      setTimeLeft(exam.duration * 60);
-    }
-  }, [exam, id, isPreviewMode, subExamId]);
+    if (duration === undefined) return;
+    setAnswers([]);
+    setReviewFlags([]);
+    setTimeLeft(duration * 60);
+    if (!draftKey) return;
+    try {
+      setAnswers(JSON.parse(localStorage.getItem(`${draftKey}_answers`) || '[]'));
+      setReviewFlags(JSON.parse(localStorage.getItem(`${draftKey}_review_flags`) || '[]'));
+      const savedTime = Number(localStorage.getItem(`${draftKey}_time`));
+      if (savedTime > 0) setTimeLeft(savedTime);
+    } catch { setLocalSaveFailed(true); }
+  }, [draftKey, duration]);
 
   useEffect(() => {
     // Restore the saved flags before the first write for this attempt.
-    if (isPreviewMode || !started) return;
-    try { localStorage.setItem(`exam_${id}_${subExamId || "root"}_review_flags`, JSON.stringify(reviewFlags)); } catch { setLocalSaveFailed(true); }
-  }, [id, isPreviewMode, reviewFlags, subExamId, started]);
+    if (!draftKey || !started) return;
+    try { localStorage.setItem(`${draftKey}_review_flags`, JSON.stringify(reviewFlags)); } catch { setLocalSaveFailed(true); }
+  }, [draftKey, reviewFlags, started]);
 
   const fetchExam = async () => {
     setLoading(true); setLoadError("");
@@ -421,12 +418,26 @@ export default function TakeExamPlayer({ id, isPreviewMode, subExamId, moduleId,
         body: JSON.stringify({
           password: passwordInput || null,
           subExamId,
+          moduleId,
         }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         showToast(data.error || (language === 'ar' ? "تعذر التحقق من صلاحية الدخول" : "Unable to verify exam access"), "error");
         return;
+      }
+      if (exam.questionsRequireAccess) {
+        if (!Array.isArray(data.questions) || !data.questions.length) {
+          showToast(language === 'ar' ? 'هذا الاختبار لا يحتوي على أسئلة متاحة.' : 'This assessment has no available questions.', 'error');
+          return;
+        }
+        const questions = data.questions.map((question: any) => ({
+          ...question,
+          options: parseQuestionChoices(question.options),
+          optionsEn: parseQuestionChoices(question.optionsEn),
+          correctAnswers: [],
+        }));
+        setExam((current: any) => ({ ...current, questions }));
       }
       setStarted(true);
     } catch (error) {
@@ -476,12 +487,12 @@ export default function TakeExamPlayer({ id, isPreviewMode, subExamId, moduleId,
         }
       }
       if (!isPreviewMode) {
-        try { localStorage.setItem(`exam_${id}_${subExamId || "root"}_answers`, JSON.stringify(newAnswers)); }
+        try { if (draftKey) localStorage.setItem(`${draftKey}_answers`, JSON.stringify(newAnswers)); }
         catch { setLocalSaveFailed(true); /* Keep in-memory answer usable */ }
       }
       return newAnswers;
     });
-  }, [examQuestions, currentQuestion, isPreviewMode, id, subExamId]);
+  }, [examQuestions, currentQuestion, isPreviewMode, draftKey]);
 
   const handleSubmit = async () => {
     if (isPreviewMode) {
@@ -501,13 +512,11 @@ export default function TakeExamPlayer({ id, isPreviewMode, subExamId, moduleId,
           "Content-Type": "application/json",
           ...getAuthHeaders(),
         },
-        body: JSON.stringify({ answers, totalTime: timeTakenInSeconds, subExamId, password: passwordInput || null }),
+        body: JSON.stringify({ answers, totalTime: timeTakenInSeconds, subExamId, moduleId, password: passwordInput || null }),
       });
       const data = await res.json().catch(() => ({}));
       if (res.ok && typeof data.submissionId === "string" && data.submissionId) {
-        localStorage.removeItem(`exam_${id}_${subExamId || "root"}_answers`);
-        localStorage.removeItem(`exam_${id}_${subExamId || "root"}_time`);
-        localStorage.removeItem(`exam_${id}_${subExamId || "root"}_review_flags`);
+        if (draftKey) for (const field of ['answers', 'time', 'review_flags']) localStorage.removeItem(`${draftKey}_${field}`);
         router.push(`/exams/result/${data.submissionId}`);
       } else {
         setSubmitError(language === "ar" ? "لم يتم تأكيد التسليم. إجاباتك ما زالت موجودة؛ أعد المحاولة." : "Submission was not confirmed. Your answers are still here; please retry.");
@@ -546,7 +555,7 @@ export default function TakeExamPlayer({ id, isPreviewMode, subExamId, moduleId,
 
 
   // The entry screen shares the student design; starting still uses the same access check.
-  if (!started) return <StudentExamIntro artworkKey={examArtworkKey(id, subExamId || moduleId)} examId={String(id)} title={displayExamTitle} isEn={isEn} setExamLanguage={setStudentQuestionLang} duration={exam.duration} questions={examQuestions.length} type={exam.type} courseTitle={displayCourseTitle} domain={displayDomain} subject={exam.subjects || exam.subject || exam.category || exam.course?.subject} coverImage={exam.selectedSubExam?.coverImage || exam.coverImage} description={exam.description} passwordRequired={Boolean(exam.password)} password={passwordInput} setPassword={setPasswordInput} previewPassword={isPreviewMode && typeof exam.password === 'string' ? exam.password : undefined} preview={isPreviewMode} onClosePreview={onClosePreview} verifying={isVerifying} onStart={handleStartExam} opens={exam.selectedSubExam?.publishDate || exam.startDate} closes={exam.selectedSubExam?.cutOffDate || exam.endDate}/>;
+  if (!started) return <StudentExamIntro artworkKey={examArtworkKey(id, subExamId || moduleId)} examId={String(id)} title={displayExamTitle} isEn={isEn} setExamLanguage={setStudentQuestionLang} duration={exam.duration} questions={exam.questionsRequireAccess ? (exam.selectedSubExam?.questionsCount ?? exam.questionsCount ?? 0) : examQuestions.length} type={exam.type} courseTitle={displayCourseTitle} domain={displayDomain} subject={exam.subjects || exam.subject || exam.category || exam.course?.subject} coverImage={exam.selectedSubExam?.coverImage || exam.coverImage} description={exam.description} passwordRequired={Boolean(exam.password)} password={passwordInput} setPassword={setPasswordInput} previewPassword={isPreviewMode && typeof exam.password === 'string' ? exam.password : undefined} preview={isPreviewMode} onClosePreview={onClosePreview} verifying={isVerifying} onStart={handleStartExam} opens={exam.selectedSubExam?.publishDate || exam.startDate} closes={exam.selectedSubExam?.cutOffDate || exam.endDate}/>;
 
   // ── Exam Taking Screen ────────────────────────────────────────────────────
   const question = getSafeCurrentQuestion(examQuestions, currentQuestion);
@@ -644,7 +653,7 @@ export default function TakeExamPlayer({ id, isPreviewMode, subExamId, moduleId,
 
       <header className={styles.topbar}><div className={styles.headerInner}>
         <div className={styles.heading}><span className={styles.brand}><Image src="/klevro/brand/klevro-logo.jpg" alt="Klevro" width={33} height={36}/></span><div className={styles.headingCopy}><p className={styles.eyebrow}><span aria-hidden="true"/>{isEn ? 'Assessment in progress' : 'اختبار جارٍ'}</p><h1>{displayExamTitle}</h1><div className={styles.headerMeta}><span className={styles.type}>{exam.type === 'Assignment' ? (isEn ? 'Assignment' : 'واجب تطبيقي') : exam.type === 'Quiz' || exam.type === 'Exam' || !exam.type ? (isEn ? 'Exam' : 'امتحان') : exam.type}</span>{currentQuestionSection && <span>{isEn ? 'Section: ' : 'القسم: '}{currentQuestionSection}</span>}</div></div></div>
-        <div className={styles.headerTools}><div className={styles.language} role="group" aria-label={isEn?'Exam language':'لغة الامتحان'}><button type="button" aria-pressed={!isEn} onClick={()=>setStudentQuestionLang('ar')}>العربية</button><button type="button" aria-pressed={isEn} onClick={()=>setStudentQuestionLang('en')}>English</button></div><StudentExamCalculator/><div className={styles.timer}><p>{!questionMedia.ready ? (isEn ? 'Paused while loading' : 'متوقف أثناء التحميل') : (isEn ? 'Time remaining' : 'الوقت المتبقي')}</p><ExamCountdown initialSeconds={timeLeft} paused={!questionMedia.ready} storageKey={isPreviewMode ? null : `exam_${id}_${subExamId || "root"}_time`} onTick={seconds=>{remainingTimeRef.current=seconds;}} onExpire={()=>{if(!hasAutoSubmitted.current){hasAutoSubmitted.current=true;handleSubmit();}}}/></div></div>
+        <div className={styles.headerTools}><div className={styles.language} role="group" aria-label={isEn?'Exam language':'لغة الامتحان'}><button type="button" aria-pressed={!isEn} onClick={()=>setStudentQuestionLang('ar')}>العربية</button><button type="button" aria-pressed={isEn} onClick={()=>setStudentQuestionLang('en')}>English</button></div><StudentExamCalculator/><div className={styles.timer}><p>{!questionMedia.ready ? (isEn ? 'Paused while loading' : 'متوقف أثناء التحميل') : (isEn ? 'Time remaining' : 'الوقت المتبقي')}</p><ExamCountdown initialSeconds={timeLeft} paused={!questionMedia.ready} storageKey={draftKey ? `${draftKey}_time` : null} onTick={seconds=>{remainingTimeRef.current=seconds;}} onExpire={()=>{if(!hasAutoSubmitted.current){hasAutoSubmitted.current=true;handleSubmit();}}}/></div></div>
       </div></header>
       <div className={styles.workspace}>
         <aside className={styles.navigator} aria-labelledby="question-navigator-title"><div className={styles.navHeading}><h2 id="question-navigator-title">{isEn ? 'Your progress' : 'تقدمك في الاختبار'}</h2><strong>{completedProgress}%</strong><button type="button" className={styles.mobileToggle} aria-expanded={navigationExpanded} aria-controls="exam-question-navigation" onClick={()=>setNavigationExpanded(value=>!value)}><ListOrdered size={15} aria-hidden="true"/>{navigationExpanded ? (isEn?'Hide questions':'إخفاء الأسئلة') : (isEn?'Show questions':'عرض الأسئلة')}</button></div><progress className={styles.progress} max={100} value={completedProgress} aria-label={isEn?'Assessment progress':'تقدم الاختبار'}/>

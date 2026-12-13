@@ -2,6 +2,7 @@ import { API_URL, apiFetch } from "./api";
 
 type CacheRecord = {
   userKey: string;
+  allStudentContent?: boolean;
   timestamp: number;
   data: any;
 };
@@ -9,13 +10,13 @@ type CacheRecord = {
 const CACHE_KEY = "student_stats_cache_v1";
 const CACHE_TTL_MS = 60_000; // 60s
 
-const getUserKey = () => {
+const getUserScope = () => {
   try {
     const rawUser = localStorage.getItem("lms_user");
     const parsed = rawUser ? JSON.parse(rawUser) : null;
-    return parsed?.id || parsed?.username || "unknown";
+    return { userKey: parsed?.id || parsed?.username || 'unknown', allStudentContent: parsed?.allStudentContent === true };
   } catch {
-    return "unknown";
+    return { userKey: 'unknown', allStudentContent: false };
   }
 };
 
@@ -25,7 +26,8 @@ export const readCachedStudentStats = (): any | null => {
     if (!raw) return null;
     const record = JSON.parse(raw) as CacheRecord;
     if (!record?.timestamp || !record?.data) return null;
-    if (record.userKey !== getUserKey()) return null;
+    const scope = getUserScope();
+    if (record.userKey !== scope.userKey || (record.allStudentContent === true) !== scope.allStudentContent) return null;
     if (Date.now() - record.timestamp > CACHE_TTL_MS) return null;
     return record.data;
   } catch {
@@ -35,7 +37,7 @@ export const readCachedStudentStats = (): any | null => {
 
 export const writeCachedStudentStats = (data: any) => {
   try {
-    const record: CacheRecord = { userKey: getUserKey(), timestamp: Date.now(), data };
+    const record: CacheRecord = { userKey: getUserScope().userKey, allStudentContent: data.allStudentContent === true, timestamp: Date.now(), data };
     sessionStorage.setItem(CACHE_KEY, JSON.stringify(record));
   } catch {
     // ignore cache write errors

@@ -1,5 +1,6 @@
 "use client";
 import DirectoryPager from '@/components/DirectoryPager';
+import StudentContentAccessField from '@/components/StudentContentAccessField';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 
 
@@ -39,7 +40,8 @@ export default function StudentsManagement() {
     password: "",
     schoolId: "",
     role: "STUDENT",
-    grade: ""
+    grade: "",
+    allStudentContent: false
   });
 
   const GRADES = [
@@ -96,10 +98,11 @@ export default function StudentsManagement() {
     setFormData({
       name: student.name,
       username: student.username,
-      password: student.plainPassword || "",
+      password: "",
       schoolId: student.schoolId || "",
       role: "STUDENT",
-      grade: student.grade || ""
+      grade: student.grade || "",
+      allStudentContent: student.allStudentContent === true
     });
     setEditingStudentId(student.id);
     setIsEditMode(true);
@@ -107,7 +110,7 @@ export default function StudentsManagement() {
   };
 
   const resetForm = () => {
-    setFormData({ name: "", username: "", password: "", schoolId: "", role: "STUDENT", grade: "" });
+    setFormData({ name: "", username: "", password: "", schoolId: "", role: "STUDENT", grade: "", allStudentContent: false });
     setIsEditMode(false);
     setEditingStudentId(null);
   };
@@ -132,7 +135,7 @@ export default function StudentsManagement() {
 
   const handleAddStudent = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!formData.name.trim() || !formData.username || !formData.password || !formData.schoolId) {
+    if (!formData.name.trim() || !formData.username || (!isEditMode && !formData.password) || (!formData.allStudentContent && !formData.schoolId)) {
       showToast(t('superAdmin.studentsPage.fillRequired'), 'error');
       return;
     }
@@ -149,7 +152,7 @@ export default function StudentsManagement() {
           "Content-Type": "application/json",
           "Authorization": `Bearer ${token}`
         },
-        body: JSON.stringify(formData)
+        body: JSON.stringify({ ...formData, schoolId: formData.schoolId || null, grade: formData.grade || null })
       });
 
       if (res.ok) {
@@ -258,7 +261,7 @@ export default function StudentsManagement() {
                     </div>
                     <div>
                       <label className="block text-xs font-bold text-slate-400 mb-1.5">{t('superAdmin.studentsPage.grade')}</label>
-                      <select required value={formData.grade} onChange={(e) => setFormData({...formData, grade: e.target.value})} className="w-full bg-[#0a0a14] border border-white/10 rounded-xl py-2.5 px-4 text-white outline-none focus:border-blue-500 appearance-none">
+                      <select required={!formData.allStudentContent} value={formData.grade} onChange={(e) => setFormData({...formData, grade: e.target.value})} className="w-full bg-[#0a0a14] border border-white/10 rounded-xl py-2.5 px-4 text-white outline-none focus:border-blue-500 appearance-none">
                         <option value="" className="bg-[#0a0a14] text-white">{t('superAdmin.studentsPage.selectGrade')}</option>
                         {GRADES.map(g => <option key={g} value={g} className="bg-[#0a0a14] text-white">{g}</option>)}
                       </select>
@@ -266,11 +269,12 @@ export default function StudentsManagement() {
                   </div>
                   <div>
                     <label className="block text-xs font-bold text-slate-400 mb-1.5">{t('superAdmin.studentsPage.school')}</label>
-                    <select required value={formData.schoolId} onChange={(e) => setFormData({...formData, schoolId: e.target.value})} className="w-full bg-[#0a0a14] border border-white/10 rounded-xl py-2.5 px-4 text-white outline-none focus:border-blue-500 appearance-none">
+                    <select required={!formData.allStudentContent} value={formData.schoolId} onChange={(e) => setFormData({...formData, schoolId: e.target.value})} className="w-full bg-[#0a0a14] border border-white/10 rounded-xl py-2.5 px-4 text-white outline-none focus:border-blue-500 appearance-none">
                       <option value="">{t('superAdmin.studentsPage.selectSchool')}</option>
                       {schools.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
                     </select>
                   </div>
+                  <StudentContentAccessField checked={formData.allStudentContent} onChange={checked => setFormData(current => ({ ...current, allStudentContent: checked }))} />
                 </div>
 
                 <div className="space-y-4 p-4 bg-white/2 rounded-2xl border border-white/5">
@@ -292,7 +296,7 @@ export default function StudentsManagement() {
                     </div>
                     <div>
                       <label className="block text-xs font-bold text-slate-400 mb-1.5">{t('superAdmin.studentsPage.password')}</label>
-                      <input type="text" required value={formData.password} onChange={(e) => setFormData({...formData, password: e.target.value})} className="w-full bg-[#0a0a14] border border-white/10 rounded-xl py-2.5 px-4 text-white outline-none focus:border-blue-500" placeholder="Password@123" />
+                      <input type="text" required={!isEditMode} value={formData.password} onChange={(e) => setFormData({...formData, password: e.target.value})} className="w-full bg-[#0a0a14] border border-white/10 rounded-xl py-2.5 px-4 text-white outline-none focus:border-blue-500" placeholder={isEditMode ? (language === 'ar' ? 'اختياري لتغيير كلمة المرور' : 'Optional new password') : 'Password@123'} />
                     </div>
                   </div>
                 </div>
@@ -358,6 +362,7 @@ export default function StudentsManagement() {
                        <div className="flex gap-2">
                         <button 
                           onClick={() => handleEditClick(student)}
+                          aria-label={t('superAdmin.studentsPage.editModal')}
                           className="w-8 h-8 rounded-lg bg-blue-500/10 flex items-center justify-center text-blue-400 hover:bg-blue-500 hover:text-white transition-all border border-blue-500/20"
                         >
                           <Edit2 className="w-4 h-4" />

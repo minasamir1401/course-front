@@ -1,5 +1,6 @@
 "use client";
 import DirectoryPager from "@/components/DirectoryPager";
+import StudentContentAccessField from '@/components/StudentContentAccessField';
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 
 import { shouldSkipImageOptimization } from "@/lib/imageDisplay";
@@ -15,6 +16,7 @@ import { startImpersonation } from '@/lib/auth';
 import { useLanguage } from "@/contexts/LanguageContext";
 
 type TabType = 'STUDENTS' | 'TEACHERS' | 'ADMINS' | 'COURSES';
+const emptyUserForm = { name: '', username: '', password: '', phone: '', grade: '', specialization: '', classroomId: '', parentId: '', allStudentContent: false };
 
 export default function SchoolManagementPage() {
   const { id } = useParams();
@@ -33,17 +35,7 @@ export default function SchoolManagementPage() {
   const [modalMode, setModalMode] = useState<'ADD' | 'EDIT'>('ADD');
   const [editingUserId, setEditingUserId] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [formData, setFormData] = useState<any>({
-    name: "",
-    username: "",
-    password: "",
-    phone: "",
-    grade: "",
-    specialization: "",
-    classroomId: "",
-    parentId: "",
-    role: ""
-  });
+  const [formData, setFormData] = useState(emptyUserForm);
   const [searchTerm, setSearchTerm] = useState("");
   const [filterGrade, setFilterGrade] = useState("ALL");
   const [filterClass, setFilterClass] = useState("ALL");
@@ -129,7 +121,7 @@ export default function SchoolManagementPage() {
     const generatedUsername = `user_${randomUser}${timestamp}`;
     const generatedPassword = Math.random().toString(36).slice(-8).toUpperCase();
     
-    setFormData((prev: any) => ({
+    setFormData(prev => ({
       ...prev,
       username: generatedUsername,
       password: generatedPassword
@@ -154,12 +146,15 @@ export default function SchoolManagementPage() {
       const url = modalMode === 'EDIT' ? `${API_URL}${endpoint}/${editingUserId}` : `${API_URL}${endpoint}`;
       const method = modalMode === 'EDIT' ? 'PUT' : 'POST';
 
-      const cleanData = { ...formData };
-      if (cleanData.classroomId === "") delete cleanData.classroomId;
-      if (cleanData.parentId === "") delete cleanData.parentId;
-      if (!cleanData.grade) delete cleanData.grade;
-
-      const body = { ...cleanData, schoolId: id, role: roleMap[activeTab] };
+      const body = {
+        ...formData,
+        classroomId: formData.classroomId || undefined,
+        parentId: formData.parentId || undefined,
+        grade: formData.grade || undefined,
+        allStudentContent: activeTab === 'STUDENTS' ? formData.allStudentContent : undefined,
+        schoolId: id,
+        role: roleMap[activeTab],
+      };
 
       const res = await apiFetch(url, {
         method: method,
@@ -173,7 +168,7 @@ export default function SchoolManagementPage() {
       if (res.ok) {
         showToast(modalMode === 'EDIT' ? (language === 'ar' ? "تم التعديل بنجاح" : "Updated successfully") : (language === 'ar' ? "تمت الإضافة بنجاح" : "Added successfully"), 'success');
         setIsModalOpen(false);
-        setFormData({ name: "", username: "", password: "", phone: "", grade: "", specialization: "", classroomId: "", parentId: "" });
+        setFormData(emptyUserForm);
         fetchData();
       } else {
         const data = await res.json();
@@ -219,6 +214,7 @@ export default function SchoolManagementPage() {
       password: "", // Don't pre-fill password for security
       phone: user.phone || "",
       grade: user.grade || "",
+      allStudentContent: user.allStudentContent === true,
       specialization: user.specialization || "",
       classroomId: user.classroomId || "",
       parentId: user.parentId || ""
@@ -357,7 +353,7 @@ export default function SchoolManagementPage() {
                 }
                 setModalMode('ADD');
                 setEditingUserId(null);
-                setFormData({ name: "", username: "", password: "", phone: "", grade: "", specialization: "", classroomId: "", parentId: "" });
+                setFormData(emptyUserForm);
                 setIsModalOpen(true);
               }}
               className="bg-indigo-600 hover:bg-indigo-700 text-white px-6 py-3 rounded-2xl font-black flex items-center gap-2 hover:shadow-lg hover:shadow-indigo-600/10 transition-all w-full lg:w-auto justify-center cursor-pointer"
@@ -488,10 +484,10 @@ export default function SchoolManagementPage() {
                   )}
 
                   {activeTab === 'STUDENTS' && (
-                    <div className="col-span-full">
+                    <div className="col-span-full space-y-2">
                       <label className="block text-sm font-bold text-slate-500 mb-1">{t('superAdmin.schoolDetails.gradeLevel')}</label>
                       <select 
-                        required
+                        required={!formData.allStudentContent}
                         value={formData.grade}
                         onChange={(e) => setFormData({...formData, grade: e.target.value})}
                         className="w-full bg-slate-50 border border-slate-200 rounded-xl py-2.5 px-4 text-slate-900 outline-none focus:bg-white focus:border-indigo-500 transition-all appearance-none"
@@ -516,6 +512,7 @@ export default function SchoolManagementPage() {
                           <option value="الصف الثالث الثانوي">{language === 'ar' ? "الثالث الثانوي" : "Grade 12"}</option>
                         </optgroup>
                       </select>
+                      <StudentContentAccessField checked={formData.allStudentContent} onChange={checked => setFormData(current => ({ ...current, allStudentContent: checked }))} />
                     </div>
                   )}
 

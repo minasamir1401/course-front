@@ -92,7 +92,8 @@ export default function ActivitiesView() {
     content: ""
   });
 
-  const isStudentGrade123 = [
+  const allContent = progressData?.allStudentContent === true;
+  const isStudentGrade123 = !allContent && [
     "الصف الأول الابتدائي",
     "الصف الثاني الابتدائي",
     "الصف الثالث الابتدائي"
@@ -346,7 +347,7 @@ export default function ActivitiesView() {
       )}
       <div className={styles.page} dir={language === 'ar' ? 'rtl' : 'ltr'} inert={activeActivity ? true : undefined}>
         <LearningBackdrop/>
-        <ActivitiesOverview language={language} data={progressData} subject={subject} onSubject={setSubject} gradeLabel={getGradeLabel(progressData?.grade || userGrade || '—')} loading={isLoading && !activeActivity} openingId={openingId} error={loadErrorMessage} onRetry={()=>void fetchProgress(subject)} hideScience={isStudentGrade123} expanded={expandedClusters} onToggle={toggleCluster} onOpen={startPlayActivity} translate={translateText} typeLabel={getActivityTypeLabel}/>
+        <ActivitiesOverview language={language} data={progressData} subject={subject} onSubject={setSubject} gradeLabel={allContent ? (language === 'ar' ? 'كل الصفوف' : 'All grades') : getGradeLabel(progressData?.grade || userGrade || '—')} loading={isLoading && !activeActivity} openingId={openingId} error={loadErrorMessage} onRetry={()=>void fetchProgress(subject)} hideScience={isStudentGrade123} expanded={expandedClusters} onToggle={toggleCluster} onOpen={startPlayActivity} translate={translateText} typeLabel={getActivityTypeLabel}/>
 
         {/* ── IMMERSIVE FULL-PAGE STUDENT GAME PLAYER OVERLAY ── */}
         {activeActivity && createPortal((
