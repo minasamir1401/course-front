@@ -54,7 +54,7 @@ const t = (key: string, lang: 'ar' | 'en') => {
     wrong: { ar: 'خطأ', en: 'Wrong' },
     explanationLabel: { ar: 'شرح وتوضيح الإجابة', en: 'Answer Explanation' },
     reviewUnavailable: { ar: 'مراجعة الأسئلة غير متاحة', en: 'Question review unavailable' },
-    reviewUnavailableMsg: { ar: 'لقد اختار المعلم عرض الدرجة النهائية فقط لهذا الامتحان.', en: 'The teacher has chosen to show only the final grade for this exam.' },
+    reviewUnavailableMsg: { ar: 'إعداد عرض نتائج هذا الاختبار يتيح الدرجة فقط، ولا يتيح مراجعة الأسئلة.', en: 'This exam is configured to show the final grade only. Question review is not enabled.' },
     foundation: { ar: 'تأسيسي', en: 'Foundation' },
     onLevel: { ar: 'في المستوى', en: 'On Level' },
     advanced: { ar: 'متقدم', en: 'Advanced' },
@@ -272,10 +272,7 @@ export default function ExamResultPage() {
   const fetchResult = async (signal?: AbortSignal) => {
     setLoading(true); setSubmission(null);
     try {
-      const isAdminPreviewSession = !!(
-        localStorage.getItem("super_admin_token") || localStorage.getItem("school_admin_token")
-      );
-      const token = getExamSessionToken(localStorage, { preferAdmin: isAdminPreviewSession });
+      const token = getExamSessionToken(localStorage);
       if (!token) {
         showToast(t('loginRequired', lang), "error");
         router.push("/login");
@@ -339,8 +336,8 @@ export default function ExamResultPage() {
     return false;
   };
 
-  const isAdmin = !!(typeof window !== 'undefined' && (localStorage.getItem("school_admin_token") || localStorage.getItem("super_admin_token")));
-  const visibility = submission?.exam?.resultVisibility || "SHOW_SCORE";
+  const isAdmin = ['SUPER_ADMIN', 'SCHOOL_ADMIN', 'TEACHER', 'SUPERVISOR'].includes(submission?.viewerRole);
+  const visibility = submission?.exam?.resultVisibility || submission?.policy || "SHOW_SCORE";
   const dir = lang === 'ar' ? 'rtl' : 'ltr';
 
   const submissionTotalPoints = getSubmissionTotalPoints(submission);
@@ -502,6 +499,9 @@ export default function ExamResultPage() {
         </div>
 
         <SubmissionOutcome submission={submission} language={lang} />
+        <div className="mb-6 flex flex-wrap gap-3">
+          <Link className="report-secondary" href="/reports">{lang === 'ar' ? 'افتح تقرير تقدمك' : 'Open progress report'}</Link>
+        </div>
         {/* Detailed Review */}
         {(visibility === "SHOW_ANSWERS" || visibility === "SHOW_MARK_ONLY" || visibility === "SHOW_ALL" || isAdmin) ? (
           <div className="space-y-6">
@@ -519,7 +519,7 @@ export default function ExamResultPage() {
               </span>
             </div>
 
-            <div className="student-panel flex flex-wrap items-end justify-between gap-4"><label className="report-field"><span>{lang === 'ar' ? 'عرض الإجابات' : 'Show answers'}</span><select value={reviewFilter} onChange={event => setReviewFilter(event.target.value)}><option value="all">{lang === 'ar' ? 'كل الإجابات' : 'All answers'}</option><option value="incorrect">{lang === 'ar' ? 'تحتاج مراجعة' : 'Needs review'}</option><option value="correct">{lang === 'ar' ? 'الصحيحة' : 'Correct'}</option><option value="unanswered">{lang === 'ar' ? 'لم تُجب' : 'Unanswered'}</option></select></label><Link className="report-secondary" href="/reports">{lang === 'ar' ? 'افتح تقرير تقدمك' : 'Open progress report'}</Link><Link className="report-primary" href="/courses">{lang === 'ar' ? 'تدرب في دروسك' : 'Practise in your lessons'}</Link></div>
+            <div className="student-panel flex flex-wrap items-end justify-between gap-4"><label className="report-field"><span>{lang === 'ar' ? 'عرض الإجابات' : 'Show answers'}</span><select value={reviewFilter} onChange={event => setReviewFilter(event.target.value)}><option value="all">{lang === 'ar' ? 'كل الإجابات' : 'All answers'}</option><option value="incorrect">{lang === 'ar' ? 'تحتاج مراجعة' : 'Needs review'}</option><option value="correct">{lang === 'ar' ? 'الصحيحة' : 'Correct'}</option><option value="unanswered">{lang === 'ar' ? 'لم تُجب' : 'Unanswered'}</option></select></label><Link className="report-primary" href="/courses">{lang === 'ar' ? 'تدرب في دروسك' : 'Practise in your lessons'}</Link></div>
             {!submission.answers.some((answer: any) => { const answered = answer.selectedAnswer != null && String(answer.selectedAnswer).trim() !== ''; return reviewFilter === 'all' || (reviewFilter === 'unanswered' ? !answered : reviewFilter === 'correct' ? answered && evalAnswerCorrect(answer) : answered && !evalAnswerCorrect(answer)); }) && <p role="status" className="student-panel">{lang === 'ar' ? 'لا توجد إجابات في هذا الاختيار.' : 'No answers in this selection.'}</p>}
             {submission.answers.map((answer: any, index: number) => {
               const answeredForFilter = answer.selectedAnswer != null && String(answer.selectedAnswer).trim() !== '';
