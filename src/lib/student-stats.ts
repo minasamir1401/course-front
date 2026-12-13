@@ -3,6 +3,7 @@ import { API_URL, apiFetch } from "./api";
 type CacheRecord = {
   userKey: string;
   allStudentContent?: boolean;
+  studentContentScope?: unknown;
   timestamp: number;
   data: any;
 };
@@ -14,7 +15,7 @@ const getUserScope = () => {
   try {
     const rawUser = localStorage.getItem("lms_user");
     const parsed = rawUser ? JSON.parse(rawUser) : null;
-    return { userKey: parsed?.id || parsed?.username || 'unknown', allStudentContent: parsed?.allStudentContent === true };
+    return { userKey: parsed?.id || parsed?.username || 'unknown', allStudentContent: parsed?.allStudentContent === true, studentContentScope: parsed?.studentContentScope ?? null };
   } catch {
     return { userKey: 'unknown', allStudentContent: false };
   }
@@ -27,7 +28,7 @@ export const readCachedStudentStats = (): any | null => {
     const record = JSON.parse(raw) as CacheRecord;
     if (!record?.timestamp || !record?.data) return null;
     const scope = getUserScope();
-    if (record.userKey !== scope.userKey || (record.allStudentContent === true) !== scope.allStudentContent) return null;
+    if (record.userKey !== scope.userKey || (record.allStudentContent === true) !== scope.allStudentContent || JSON.stringify(record.studentContentScope ?? null) !== JSON.stringify(scope.studentContentScope ?? null)) return null;
     if (Date.now() - record.timestamp > CACHE_TTL_MS) return null;
     return record.data;
   } catch {
@@ -37,7 +38,7 @@ export const readCachedStudentStats = (): any | null => {
 
 export const writeCachedStudentStats = (data: any) => {
   try {
-    const record: CacheRecord = { userKey: getUserScope().userKey, allStudentContent: data.allStudentContent === true, timestamp: Date.now(), data };
+    const record: CacheRecord = { userKey: getUserScope().userKey, allStudentContent: data.allStudentContent === true, studentContentScope: data.studentContentScope ?? null, timestamp: Date.now(), data };
     sessionStorage.setItem(CACHE_KEY, JSON.stringify(record));
   } catch {
     // ignore cache write errors

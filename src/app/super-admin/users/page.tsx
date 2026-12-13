@@ -1,5 +1,7 @@
 "use client";
+import AdminFormOverlay from '@/components/AdminFormOverlay';
 import DirectoryPager from '@/components/DirectoryPager';
+import { scopeKeys, type StudentContentScope } from '@/lib/studentContentScope';
 import StudentContentAccessField from '@/components/StudentContentAccessField';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 
@@ -16,7 +18,7 @@ import { startImpersonation } from '@/lib/auth';
 import { useLanguage } from "@/contexts/LanguageContext";
 
 type UserRole = 'SCHOOL_ADMIN' | 'TEACHER' | 'STUDENT' | 'SUPER_ADMIN' | 'EXAM_SUPERVISOR';
-const emptyUserForm = { name: '', username: '', password: '', schoolId: '', role: 'SCHOOL_ADMIN' as UserRole, grade: '', allStudentContent: false };
+const emptyUserForm = { name: '', username: '', password: '', schoolId: '', role: 'SCHOOL_ADMIN' as UserRole, grade: '', allStudentContent: false, studentContentScope: null as StudentContentScope | null };
 
 export default function UsersManagement() {
   return (
@@ -212,7 +214,7 @@ function UsersManagementContent() {
       schoolId: user.schoolId || "",
       role: user.role,
       grade: user.grade || "",
-      allStudentContent: user.allStudentContent === true
+      allStudentContent: user.allStudentContent === true, studentContentScope: user.studentContentScope ?? null
     });
     setEditModalOpen(true);
   };
@@ -555,7 +557,7 @@ function UsersManagementContent() {
 
   return (
     <DashboardLayout>
-      <div className="space-y-10 text-slate-800" dir={language === 'ar' ? 'rtl' : 'ltr'}>
+      <div className="min-w-0 space-y-10 text-slate-800" dir={language === 'ar' ? 'rtl' : 'ltr'}>
         
         {/* Header */}
         <div className="relative overflow-hidden rounded-[32px] bg-white border border-slate-100 shadow-sm p-8 sm:p-12">
@@ -726,11 +728,10 @@ function UsersManagementContent() {
 
         {/* Add User Modal */}
         {isModalOpen && (
-          <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[100] flex items-center justify-center p-4">
-            <div className="bg-white border border-slate-100 w-full max-w-lg rounded-3xl p-6 sm:p-8 shadow-2xl overflow-y-auto max-h-[90vh]">
+          <AdminFormOverlay onClose={() => setIsModalOpen(false)}>
               <div className="flex justify-between items-center mb-6">
                 <h3 className="text-xl font-black text-slate-900">{t('usersPage.addModalTitle')}</h3>
-                <button onClick={() => setIsModalOpen(false)} className="w-10 h-10 rounded-full bg-slate-50 flex items-center justify-center text-slate-400 hover:text-slate-600 transition-colors"><X className="w-5 h-5" /></button>
+                <button aria-label={language === 'ar' ? 'إغلاق' : 'Close'} onClick={() => setIsModalOpen(false)} className="w-10 h-10 rounded-full bg-slate-50 flex items-center justify-center text-slate-400 hover:text-slate-600 transition-colors"><X className="w-5 h-5" /></button>
               </div>
               <form onSubmit={handleAddUser} className="space-y-5" style={{ textAlign: language === 'ar' ? 'right' : 'left' }}>
                 <div>
@@ -770,7 +771,7 @@ function UsersManagementContent() {
                   <label className="block text-sm font-bold text-slate-500 mb-2">{t('usersPage.role')}</label>
                   <select
                     value={formData.role}
-                    onChange={(e) => setFormData({ ...formData, role: e.target.value as UserRole, allStudentContent: false })}
+                    onChange={(e) => setFormData({ ...formData, role: e.target.value as UserRole, allStudentContent: false, studentContentScope: null as StudentContentScope | null })}
                     className="w-full bg-white border border-slate-200 rounded-xl py-3 px-4 text-slate-800 outline-none focus:border-indigo-500 focus:ring-4 focus:ring-indigo-50 transition-all"
                   >
                     <option value="SCHOOL_ADMIN">{t('usersPage.schoolAdmin')}</option>
@@ -812,16 +813,15 @@ function UsersManagementContent() {
                     </select>
                   </div>
                 )}
-                {formData.role === 'STUDENT' && <StudentContentAccessField checked={formData.allStudentContent} onChange={checked => setFormData(current => ({ ...current, allStudentContent: checked }))} />}
+                {formData.role === 'STUDENT' && <StudentContentAccessField checked={formData.allStudentContent} scope={formData.studentContentScope} onScopeChange={studentContentScope => setFormData(current => ({ ...current, studentContentScope }))} onChange={checked => setFormData(current => ({ ...current, allStudentContent: checked }))} />}
                 <button
-                  disabled={isSubmitting}
+                  disabled={isSubmitting || (formData.allStudentContent && !!formData.studentContentScope && !scopeKeys.some(key => formData.studentContentScope![key].length))}
                   className="w-full bg-indigo-600 text-white font-black py-4 rounded-xl mt-6 transition-all hover:bg-indigo-700 disabled:opacity-50 shadow-xl shadow-indigo-600/10 active:scale-95"
                 >
                   {isSubmitting ? t('usersPage.creatingBtn') : t('usersPage.createBtn')}
                 </button>
               </form>
-            </div>
-          </div>
+          </AdminFormOverlay>
         )}
 
         {/* Users Table / Grid (Highly Responsive) */}
@@ -832,12 +832,12 @@ function UsersManagementContent() {
         ) : (
           <>
             {/* Desktop Table View */}
-            <div className="hidden lg:block bg-white rounded-3xl border border-slate-100 overflow-hidden shadow-sm">
+            <div className="hidden lg:block min-w-0 max-w-full bg-white rounded-3xl border border-slate-100 overflow-hidden shadow-sm">
               <div className="overflow-x-auto">
-                <table className={`w-full ${language === 'ar' ? 'text-right' : 'text-left'}`}>
+                <table className={`w-full min-w-[1080px] ${language === 'ar' ? 'text-right' : 'text-left'}`}>
                   <thead>
                     <tr className="text-slate-400 text-xs font-bold uppercase tracking-wider bg-slate-50/50 border-b border-slate-100">
-                      <th className="px-6 py-5 w-10 text-center">
+                      <th className="px-4 py-5 whitespace-nowrap w-10 text-center">
                         <input 
                           type="checkbox" 
                           className="w-4 h-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-600 cursor-pointer"
@@ -845,11 +845,11 @@ function UsersManagementContent() {
                           onChange={handleSelectAll}
                         />
                       </th>
-                      <th className="px-8 py-5">{t('usersPage.userHeader')}</th>
-                      <th className="px-8 py-5">{t('usersPage.loginCredentials')}</th>
-                      <th className="px-8 py-5">{t('usersPage.roleHeader')}</th>
-                      <th className="px-8 py-5">{t('usersPage.schoolGrade')}</th>
-                      <th className="px-8 py-5 text-center">{t('usersPage.actions')}</th>
+                      <th className="px-4 py-5 whitespace-nowrap">{t('usersPage.userHeader')}</th>
+                      <th className="px-4 py-5 whitespace-nowrap">{t('usersPage.loginCredentials')}</th>
+                      <th className="px-4 py-5 whitespace-nowrap">{t('usersPage.roleHeader')}</th>
+                      <th className="px-4 py-5 whitespace-nowrap">{t('usersPage.schoolGrade')}</th>
+                      <th className="px-4 py-5 whitespace-nowrap text-center">{t('usersPage.actions')}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
@@ -857,7 +857,7 @@ function UsersManagementContent() {
                       const isExposed = Boolean(user.exposedResetRequired || user.exposedCredentialDetected || activeTab === 'EXPOSED_RESET');
                       return (
                       <tr key={user.id} className="hover:bg-slate-50/50 transition-all group">
-                        <td className="px-6 py-5 text-center">
+                        <td className="px-4 py-5 whitespace-nowrap text-center">
                           {isUserSelectable(user) && (
                             <input 
                               type="checkbox" 
@@ -867,18 +867,18 @@ function UsersManagementContent() {
                             />
                           )}
                         </td>
-                        <td className="px-8 py-5">
+                        <td className="px-4 py-5 whitespace-nowrap">
                           <div className="flex items-center gap-4">
-                            <div className="w-12 h-12 rounded-2xl bg-indigo-50 border border-indigo-100 flex items-center justify-center text-indigo-600 font-black text-lg group-hover:scale-105 transition-all">
+                            <div className="w-12 h-12 shrink-0 rounded-2xl bg-indigo-50 border border-indigo-100 flex items-center justify-center text-indigo-600 font-black text-lg group-hover:scale-105 transition-all">
                               {user.name?.charAt(0) || "U"}
                             </div>
                             <div>
-                              <p className="font-bold text-slate-800 text-base">{user.name}</p>
-                              <p className="text-xs text-slate-400 font-medium font-mono" dir="ltr">@{user.username}</p>
+                              <p className="max-w-[240px] truncate font-bold text-slate-800 text-base">{user.name}</p>
+                              <p className="max-w-[240px] truncate text-xs text-slate-400 font-medium font-mono" dir="ltr">@{user.username}</p>
                             </div>
                           </div>
                         </td>
-                        <td className="px-8 py-5">
+                        <td className="px-4 py-5 whitespace-nowrap">
                           {isExposed ? (
                             <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-black">
                               <ShieldAlert className="w-4 h-4 shrink-0" />
@@ -895,7 +895,7 @@ function UsersManagementContent() {
                             </div>
                           )}
                         </td>
-                        <td className="px-8 py-5">
+                        <td className="px-4 py-5 whitespace-nowrap">
                           <span className={`px-3 py-1.5 rounded-xl text-[10px] font-black border tracking-wider ${
                               user.role === 'SUPER_ADMIN' ? 'bg-rose-50 text-rose-600 border-rose-100' :
                               user.role === 'SCHOOL_ADMIN' ? 'bg-blue-50 text-blue-600 border-blue-100' : 
@@ -906,7 +906,7 @@ function UsersManagementContent() {
                             {user.role}
                           </span>
                         </td>
-                        <td className="px-8 py-5">
+                        <td className="px-4 py-5 whitespace-nowrap">
                           <div className="flex flex-col gap-1">
                             <div className="flex items-center gap-2 text-slate-700 text-sm font-bold">
                               <School className="w-4 h-4 text-slate-400" />
@@ -920,7 +920,7 @@ function UsersManagementContent() {
                             )}
                           </div>
                         </td>
-                        <td className="px-8 py-5">
+                        <td className="px-4 py-5 whitespace-nowrap">
                           <div className="flex items-center justify-center gap-3">
                             {isExposed ? (
                               user.id !== currentAdminId ? (
@@ -1088,11 +1088,10 @@ function UsersManagementContent() {
 
         {/* Edit User Modal */}
         {editModalOpen && (
-          <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[100] flex items-center justify-center p-4">
-            <div className="bg-white border border-slate-100 w-full max-w-lg rounded-3xl p-6 sm:p-8 shadow-2xl overflow-y-auto max-h-[90vh]">
+          <AdminFormOverlay onClose={() => setEditModalOpen(false)}>
               <div className="flex justify-between items-center mb-6">
                 <h3 className="text-xl font-black text-slate-900">{language === 'ar' ? 'تعديل بيانات المستخدم' : 'Edit User Data'}</h3>
-                <button onClick={() => setEditModalOpen(false)} className="w-10 h-10 rounded-full bg-slate-50 flex items-center justify-center text-slate-400 hover:text-slate-600 transition-colors"><X className="w-5 h-5" /></button>
+                <button aria-label={language === 'ar' ? 'إغلاق' : 'Close'} onClick={() => setEditModalOpen(false)} className="w-10 h-10 rounded-full bg-slate-50 flex items-center justify-center text-slate-400 hover:text-slate-600 transition-colors"><X className="w-5 h-5" /></button>
               </div>
               <form onSubmit={handleEditUser} className="space-y-5" style={{ textAlign: language === 'ar' ? 'right' : 'left' }}>
                 <div>
@@ -1135,7 +1134,7 @@ function UsersManagementContent() {
                   <label className="block text-sm font-bold text-slate-500 mb-2">{t('usersPage.role')}</label>
                   <select
                     value={formData.role}
-                    onChange={(e) => setFormData({ ...formData, role: e.target.value as UserRole, allStudentContent: false })}
+                    onChange={(e) => setFormData({ ...formData, role: e.target.value as UserRole, allStudentContent: false, studentContentScope: null as StudentContentScope | null })}
                     className="w-full bg-white border border-slate-200 rounded-xl py-3 px-4 text-slate-800 outline-none focus:border-indigo-500 focus:ring-4 focus:ring-indigo-50 transition-all"
                   >
                     <option value="SCHOOL_ADMIN">{t('usersPage.schoolAdmin')}</option>
@@ -1169,16 +1168,15 @@ function UsersManagementContent() {
                     </select>
                   </div>
                 )}
-                {formData.role === 'STUDENT' && <StudentContentAccessField checked={formData.allStudentContent} onChange={checked => setFormData(current => ({ ...current, allStudentContent: checked }))} />}
+                {formData.role === 'STUDENT' && <StudentContentAccessField checked={formData.allStudentContent} scope={formData.studentContentScope} onScopeChange={studentContentScope => setFormData(current => ({ ...current, studentContentScope }))} onChange={checked => setFormData(current => ({ ...current, allStudentContent: checked }))} />}
                 <button
-                  disabled={isSubmitting}
+                  disabled={isSubmitting || (formData.allStudentContent && !!formData.studentContentScope && !scopeKeys.some(key => formData.studentContentScope![key].length))}
                   className="w-full bg-indigo-600 text-white font-black py-4 rounded-xl mt-6 transition-all hover:bg-indigo-700 disabled:opacity-50 shadow-xl shadow-indigo-600/10 active:scale-95"
                 >
                   {isSubmitting ? (language === 'ar' ? 'جاري الحفظ...' : 'Saving...') : (language === 'ar' ? 'حفظ التعديلات' : 'Save Changes')}
                 </button>
               </form>
-            </div>
-          </div>
+          </AdminFormOverlay>
         )}
 
         {/* Single User Exposed Password Reset Modal */}

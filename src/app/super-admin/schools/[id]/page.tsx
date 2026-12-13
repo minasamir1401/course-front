@@ -1,5 +1,6 @@
 "use client";
 import DirectoryPager from "@/components/DirectoryPager";
+import { scopeKeys, type StudentContentScope } from '@/lib/studentContentScope';
 import StudentContentAccessField from '@/components/StudentContentAccessField';
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 
@@ -16,7 +17,7 @@ import { startImpersonation } from '@/lib/auth';
 import { useLanguage } from "@/contexts/LanguageContext";
 
 type TabType = 'STUDENTS' | 'TEACHERS' | 'ADMINS' | 'COURSES';
-const emptyUserForm = { name: '', username: '', password: '', phone: '', grade: '', specialization: '', classroomId: '', parentId: '', allStudentContent: false };
+const emptyUserForm = { name: '', username: '', password: '', phone: '', grade: '', specialization: '', classroomId: '', parentId: '', allStudentContent: false, studentContentScope: null as StudentContentScope | null };
 
 export default function SchoolManagementPage() {
   const { id } = useParams();
@@ -152,6 +153,7 @@ export default function SchoolManagementPage() {
         parentId: formData.parentId || undefined,
         grade: formData.grade || undefined,
         allStudentContent: activeTab === 'STUDENTS' ? formData.allStudentContent : undefined,
+        studentContentScope: activeTab === 'STUDENTS' ? formData.studentContentScope : undefined,
         schoolId: id,
         role: roleMap[activeTab],
       };
@@ -214,7 +216,7 @@ export default function SchoolManagementPage() {
       password: "", // Don't pre-fill password for security
       phone: user.phone || "",
       grade: user.grade || "",
-      allStudentContent: user.allStudentContent === true,
+      allStudentContent: user.allStudentContent === true, studentContentScope: user.studentContentScope ?? null,
       specialization: user.specialization || "",
       classroomId: user.classroomId || "",
       parentId: user.parentId || ""
@@ -512,7 +514,7 @@ export default function SchoolManagementPage() {
                           <option value="الصف الثالث الثانوي">{language === 'ar' ? "الثالث الثانوي" : "Grade 12"}</option>
                         </optgroup>
                       </select>
-                      <StudentContentAccessField checked={formData.allStudentContent} onChange={checked => setFormData(current => ({ ...current, allStudentContent: checked }))} />
+                      <StudentContentAccessField checked={formData.allStudentContent} scope={formData.studentContentScope} onScopeChange={studentContentScope => setFormData(current => ({ ...current, studentContentScope }))} onChange={checked => setFormData(current => ({ ...current, allStudentContent: checked }))} />
                     </div>
                   )}
 
@@ -529,7 +531,7 @@ export default function SchoolManagementPage() {
                 </div>
 
                 <button 
-                  disabled={isSubmitting}
+                  disabled={isSubmitting || (formData.allStudentContent && !!formData.studentContentScope && !scopeKeys.some(key => formData.studentContentScope![key].length))}
                   className="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3.5 rounded-xl mt-4 transition-all disabled:opacity-50 shadow-lg shadow-indigo-600/10 cursor-pointer"
                 >
                   {isSubmitting ? t('superAdmin.schoolDetails.saving') : t('superAdmin.schoolDetails.save')}
