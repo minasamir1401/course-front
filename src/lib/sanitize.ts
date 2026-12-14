@@ -16,11 +16,21 @@ const HTML_ELEMENT_NAMES = new Set(`
   font mark center strike
 `.trim().split(/\s+/));
 
+/** Word's paragraph metadata is not lesson content. Unwrap it before unknown
+ * tags are escaped as math comparisons, including previously encoded copies.
+ * Keep other tags/attributes and explicit code examples untouched.
+ */
+export function stripWordParagraphTags(input: string): string {
+  return input.replace(/\\\([\s\S]*?\\\)|\\\[[\s\S]*?\\\]|\$\$[\s\S]*?\$\$|(?<!\$)\$[^$\r\n]+?\$(?!\$)|<(code|pre)\b[^>]*>[\s\S]*?<\/\1\s*>|<!--[\s\S]*?-->|<\/?[a-z][\w:-]*(?=\s|\/?>)(?:[^<>"']|"[^"]*"|'[^']*')*>|&(?:amp;){0,2}(?:lt|#0*60|#x0*3c);\/?o:p(?:\s[^<>]{0,1000}?)?\s*\/?&(?:amp;){0,2}(?:gt|#0*62|#x0*3e);/gi, part => {
+    return /^<\/?o:p(?=\s|\/?>)|^&/i.test(part) ? '' : part;
+  });
+}
+
 /** Escape text comparisons before an HTML parser can mistake x<y for a tag.
  * Explicit LaTeX is text, including any HTML-looking characters inside it.
  */
 export function escapeMathComparisons(input: string): string {
-  return input.replace(/\\\([\s\S]*?\\\)|\\\[[\s\S]*?\\\]|\$\$[\s\S]*?\$\$|(?<!\$)\$[^$\r\n]+?\$(?!\$)|<!--[\s\S]*?-->|<\/?[a-z][\w:-]*(?=\s|\/?>)(?:[^<>"']|"[^"]*"|'[^']*')*>|[<>]/gi, part => {
+  return stripWordParagraphTags(input).replace(/\\\([\s\S]*?\\\)|\\\[[\s\S]*?\\\]|\$\$[\s\S]*?\$\$|(?<!\$)\$[^$\r\n]+?\$(?!\$)|<!--[\s\S]*?-->|<\/?[a-z][\w:-]*(?=\s|\/?>)(?:[^<>"']|"[^"]*"|'[^']*')*>|[<>]/gi, part => {
     if (/^(?:\\[([]|\$)/.test(part)) return part.replace(/</g, '&lt;').replace(/>/g, '&gt;');
     if (part.startsWith('<!--')) return part;
     // Operands such as <y> or <bound ... > must not become unknown elements.

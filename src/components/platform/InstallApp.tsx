@@ -64,8 +64,8 @@ export default function InstallApp() {
     catch { setGuide(true); }
     finally { setBusy(false); }
   };
-  // Keep promotional prompts out of assessments and the focused lesson editor.
-  const takingExam = /^\/(exams|competitions)\/[^/]+$/.test(pathname || '') || /\/courses\/lesson$/.test(pathname || '');
+  // Keep promotional prompts out of assessments and focused lesson work.
+  const takingExam = /^\/(exams|competitions|lessons)\/[^/]+$/.test(pathname || '') || /\/courses\/lesson$/.test(pathname || '');
   useEffect(() => {
     const element = installRef.current;
     if (!element) { document.documentElement.style.removeProperty('--klevro-ai-dock-bottom'); return; }

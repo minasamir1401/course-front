@@ -12,6 +12,7 @@
 .player :global(.text-slate-400) { color:#776a84; }
 .player :global(.bg-indigo-600) { background:linear-gradient(105deg,#5424de,#7136e8); }
 @media(max-width:850px) { .heading { grid-template-columns:minmax(0,1fr) 160px; gap:16px; }.art { height:120px; } }
+@media(max-width:1023px) { .player :global([data-slide-nav]) { scroll-margin-bottom:calc(100px + env(safe-area-inset-bottom)); } }
 @media(max-width:600px) { .heading { grid-template-columns:1fr; gap:12px; padding-bottom:8px; }.art { height:125px; width:100%; }.heading>header { order:2; }.heading h1 { font-size:24px; }.player .stages { padding:9px; gap:7px; }.player .stages button { padding-inline:13px; font-size:11px; }.player :global(.premium-card) { border-radius:24px; } }
 @media(prefers-reduced-motion:reduce) { .player * { animation:none!important; transition:none; } }
 
