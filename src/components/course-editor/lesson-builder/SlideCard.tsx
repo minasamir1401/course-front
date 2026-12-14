@@ -14,9 +14,9 @@ import MathInput from "@/components/MathInput";
 import InteractiveQuestionEditor from "@/components/InteractiveQuestionEditor";
 import { getOptionLetter } from "@/lib/utils";
 import { normalizeAnswerGlobal } from "@/components/LessonSubComponents";
-import { syncRichTextFormatting } from "@/lib/bilingualRichText";
-import { getAutoTranslateEnabled } from "@/lib/autoTranslatePreference";
+import { localizedSlideEdit } from "@/lib/localizedSlideEdit";
 import { hasArabicLetters } from "@/lib/slideLanguage";
+import { getAutoTranslateEnabled } from "@/lib/autoTranslatePreference";
 
 interface SlideCardProps {
   block: any;
@@ -134,45 +134,13 @@ export const SlideCard: React.FC<SlideCardProps> = React.memo(({
   }, [isExpanded, block.content, block.contentEn, block.image, block.sections, block.options, block.optionsEn]);
 
   const handleTitleChange = (val: string) => {
-    if (slideLang === 'en') {
-      const updates: Record<string, any> = { titleEn: val };
-      if (!getAutoTranslateEnabled() && (!block.title || (!/[\u0600-\u06FF]/.test(block.title) && block.title === (block.titleEn || '')))) {
-        updates.title = val;
-      }
-      updateBlockFields(source, sIdx, updates, block);
-    } else {
-      updateBlock(source, sIdx, 'title', val, block);
-    }
+    const pair = localizedSlideEdit(String(block.title || ''), String(block.titleEn || ''), val, slideLang, getAutoTranslateEnabled(), false);
+    updateBlockFields(source, sIdx, { title: pair.ar, titleEn: pair.en }, block);
   };
 
   const handleContentChange = (val: string) => {
-    if (slideLang === 'en') {
-      const prevEn = String(block.contentEn || block.textEn || '');
-      const currentAr = String(block.content || block.text || '');
-      const updates: Record<string, any> = { contentEn: val, textEn: val };
-      if (currentAr && hasArabicLetters(currentAr)) {
-        const syncedAr = syncRichTextFormatting(prevEn, val, currentAr);
-        if (syncedAr !== currentAr) {
-          updates.content = syncedAr;
-          updates.text = syncedAr;
-        }
-      } else if (!getAutoTranslateEnabled() && (!currentAr || (!hasArabicLetters(currentAr) && currentAr === prevEn))) {
-        updates.content = val;
-        updates.text = val;
-      }
-      updateBlockFields(source, sIdx, updates, block);
-    } else {
-      const prevAr = String(block.content || block.text || '');
-      const updates: Record<string, any> = { content: val, text: val };
-      if (block.contentEn) {
-        const syncedEn = syncRichTextFormatting(prevAr, val, String(block.contentEn));
-        if (syncedEn !== block.contentEn) {
-          updates.contentEn = syncedEn;
-          updates.textEn = syncedEn;
-        }
-      }
-      updateBlockFields(source, sIdx, updates, block);
-    }
+    const pair = localizedSlideEdit(String(block.content || block.text || ''), String(block.contentEn || block.textEn || ''), val, slideLang, getAutoTranslateEnabled());
+    updateBlockFields(source, sIdx, { content: pair.ar, text: pair.ar, contentEn: pair.en, textEn: pair.en }, block);
   };
 
   return (

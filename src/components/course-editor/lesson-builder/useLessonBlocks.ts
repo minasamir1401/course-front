@@ -3,9 +3,8 @@
 import { useCallback } from "react";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useNotification } from "@/context/NotificationContext";
-import { syncRichTextFormatting } from "@/lib/bilingualRichText";
+import { localizedSlideEdit } from "@/lib/localizedSlideEdit";
 import { getAutoTranslateEnabled } from "@/lib/autoTranslatePreference";
-import { hasArabicLetters } from "@/lib/slideLanguage";
 
 export function useLessonBlocks(setCurrentLesson: (lesson: any) => void) {
   const { language } = useLanguage();
@@ -209,18 +208,8 @@ export function useLessonBlocks(setCurrentLesson: (lesson: any) => void) {
       if (sections[resolvedSectionIndex][field] === content) return prev;
 
       const currentSection = sections[resolvedSectionIndex];
-      const prevContent = String(currentSection[field] || '');
-      const updatedSection = { ...currentSection, [field]: content };
-      if (field === 'contentEn') {
-        const currentAr = String(currentSection.content || '');
-        if (currentAr && hasArabicLetters(currentAr)) {
-          updatedSection.content = syncRichTextFormatting(prevContent, content, currentAr);
-        } else if (!getAutoTranslateEnabled() && (!currentAr || (!/[\u0600-\u06FF]/.test(currentAr) && currentAr === (currentSection.contentEn || '')))) {
-          updatedSection.content = content;
-        }
-      } else if (field === 'content' && currentSection.contentEn) {
-        updatedSection.contentEn = syncRichTextFormatting(prevContent, content, String(currentSection.contentEn));
-      }
+      const pair = localizedSlideEdit(String(currentSection.content || ''), String(currentSection.contentEn || ''), content, field === 'contentEn' ? 'en' : 'ar', getAutoTranslateEnabled());
+      const updatedSection = { ...currentSection, content: pair.ar, contentEn: pair.en };
       sections[resolvedSectionIndex] = updatedSection;
       newSlides[resolvedBlockIndex] = { ...block, sections };
       return { ...prev, [source]: newSlides };
