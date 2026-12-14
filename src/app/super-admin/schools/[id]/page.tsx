@@ -1,4 +1,5 @@
 "use client";
+import AdminFormOverlay from '@/components/AdminFormOverlay';
 import DirectoryPager from "@/components/DirectoryPager";
 import { hasContentSelection, type StudentContentScope } from '@/lib/studentContentScope';
 import StudentContentAccessField from '@/components/StudentContentAccessField';
@@ -17,7 +18,7 @@ import { startImpersonation } from '@/lib/auth';
 import { useLanguage } from "@/contexts/LanguageContext";
 
 type TabType = 'STUDENTS' | 'TEACHERS' | 'ADMINS' | 'COURSES';
-const emptyUserForm = { name: '', username: '', password: '', phone: '', grade: '', specialization: '', classroomId: '', parentId: '', allStudentContent: false, studentContentScope: null as StudentContentScope | null };
+const emptyUserForm = { name: '', username: '', password: '', phone: '', grade: '', specialization: '', classroomId: '', parentId: '', allStudentContent: false, unrestrictedTrial: false, studentContentScope: null as StudentContentScope | null };
 
 export default function SchoolManagementPage() {
   const { id } = useParams();
@@ -152,8 +153,9 @@ export default function SchoolManagementPage() {
         classroomId: formData.classroomId || undefined,
         parentId: formData.parentId || undefined,
         grade: formData.grade || undefined,
-        allStudentContent: activeTab === 'STUDENTS' ? formData.allStudentContent : undefined,
-        studentContentScope: activeTab === 'STUDENTS' ? formData.studentContentScope : undefined,
+        allStudentContent: ['STUDENTS', 'TEACHERS', 'ADMINS'].includes(activeTab) ? formData.allStudentContent : undefined,
+        unrestrictedTrial: activeTab === 'STUDENTS' ? formData.unrestrictedTrial : false,
+        studentContentScope: ['STUDENTS', 'TEACHERS', 'ADMINS'].includes(activeTab) ? formData.studentContentScope : undefined,
         schoolId: id,
         role: roleMap[activeTab],
       };
@@ -216,7 +218,7 @@ export default function SchoolManagementPage() {
       password: "", // Don't pre-fill password for security
       phone: user.phone || "",
       grade: user.grade || "",
-      allStudentContent: user.allStudentContent === true, studentContentScope: user.studentContentScope ?? null,
+      allStudentContent: user.allStudentContent === true, unrestrictedTrial: user.unrestrictedTrial === true, studentContentScope: user.studentContentScope ?? null,
       specialization: user.specialization || "",
       classroomId: user.classroomId || "",
       parentId: user.parentId || ""
@@ -368,8 +370,7 @@ export default function SchoolManagementPage() {
 
         {/* Modal */}
         {isModalOpen && (
-          <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[100] flex items-center justify-center p-4">
-            <div className="bg-white border border-slate-100 w-full max-w-xl rounded-3xl p-8 shadow-2xl overflow-y-auto max-h-[90vh]">
+          <AdminFormOverlay onClose={() => setIsModalOpen(false)}>
               <div className="flex justify-between items-center mb-6">
                 <h3 className="text-xl font-bold text-slate-800">
                   {modalMode === 'EDIT' ? t('superAdmin.schoolDetails.editInfo') : (activeTab === 'STUDENTS' ? t('superAdmin.schoolDetails.addStudent') : activeTab === 'TEACHERS' ? t('superAdmin.schoolDetails.addTeacher') : t('superAdmin.schoolDetails.addNewRecord'))}
@@ -514,7 +515,7 @@ export default function SchoolManagementPage() {
                           <option value="الصف الثالث الثانوي">{language === 'ar' ? "الثالث الثانوي" : "Grade 12"}</option>
                         </optgroup>
                       </select>
-                      <StudentContentAccessField schoolId={String(id || '')} defaultGrade={formData.grade} checked={formData.allStudentContent} scope={formData.studentContentScope} onScopeChange={studentContentScope => setFormData(current => ({ ...current, studentContentScope }))} onChange={checked => setFormData(current => ({ ...current, allStudentContent: checked }))} />
+
                     </div>
                   )}
 
@@ -530,6 +531,7 @@ export default function SchoolManagementPage() {
                   </div>
                 </div>
 
+                {['STUDENTS', 'TEACHERS', 'ADMINS'].includes(activeTab) && <StudentContentAccessField unrestrictedTrial={formData.unrestrictedTrial} onUnrestrictedTrialChange={enabled => setFormData(current => ({ ...current, unrestrictedTrial: enabled }))} audience={activeTab === 'TEACHERS' ? 'TEACHER' : activeTab === 'ADMINS' ? 'SCHOOL_ADMIN' : 'STUDENT'} schoolId={String(id || '')} defaultGrade={formData.grade} checked={formData.allStudentContent} scope={formData.studentContentScope} onScopeChange={studentContentScope => setFormData(current => ({ ...current, studentContentScope }))} onChange={checked => setFormData(current => ({ ...current, allStudentContent: checked, unrestrictedTrial: checked ? current.unrestrictedTrial : false }))} />}
                 <button 
                   disabled={isSubmitting || (formData.allStudentContent && !!formData.studentContentScope && !hasContentSelection(formData.studentContentScope))}
                   className="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3.5 rounded-xl mt-4 transition-all disabled:opacity-50 shadow-lg shadow-indigo-600/10 cursor-pointer"
@@ -537,8 +539,7 @@ export default function SchoolManagementPage() {
                   {isSubmitting ? t('superAdmin.schoolDetails.saving') : t('superAdmin.schoolDetails.save')}
                 </button>
               </form>
-            </div>
-          </div>
+          </AdminFormOverlay>
         )}
         <div className="bg-white rounded-3xl border border-slate-100 overflow-hidden shadow-sm">
           <div className="overflow-x-auto">

@@ -18,7 +18,7 @@ import { startImpersonation } from '@/lib/auth';
 import { useLanguage } from "@/contexts/LanguageContext";
 
 type UserRole = 'SCHOOL_ADMIN' | 'TEACHER' | 'STUDENT' | 'SUPER_ADMIN' | 'EXAM_SUPERVISOR';
-const emptyUserForm = { name: '', username: '', password: '', schoolId: '', role: 'SCHOOL_ADMIN' as UserRole, grade: '', allStudentContent: false, studentContentScope: null as StudentContentScope | null };
+const emptyUserForm = { name: '', username: '', password: '', schoolId: '', role: 'SCHOOL_ADMIN' as UserRole, grade: '', allStudentContent: false, unrestrictedTrial: false, studentContentScope: null as StudentContentScope | null };
 
 export default function UsersManagement() {
   return (
@@ -214,7 +214,7 @@ function UsersManagementContent() {
       schoolId: user.schoolId || "",
       role: user.role,
       grade: user.grade || "",
-      allStudentContent: user.allStudentContent === true, studentContentScope: user.studentContentScope ?? null
+      allStudentContent: user.allStudentContent === true, unrestrictedTrial: user.unrestrictedTrial === true, studentContentScope: user.studentContentScope ?? null
     });
     setEditModalOpen(true);
   };
@@ -771,7 +771,7 @@ function UsersManagementContent() {
                   <label className="block text-sm font-bold text-slate-500 mb-2">{t('usersPage.role')}</label>
                   <select
                     value={formData.role}
-                    onChange={(e) => setFormData({ ...formData, role: e.target.value as UserRole, allStudentContent: false, studentContentScope: null as StudentContentScope | null })}
+                    onChange={(e) => setFormData({ ...formData, role: e.target.value as UserRole, allStudentContent: false, unrestrictedTrial: false, studentContentScope: null as StudentContentScope | null })}
                     className="w-full bg-white border border-slate-200 rounded-xl py-3 px-4 text-slate-800 outline-none focus:border-indigo-500 focus:ring-4 focus:ring-indigo-50 transition-all"
                   >
                     <option value="SCHOOL_ADMIN">{t('usersPage.schoolAdmin')}</option>
@@ -814,7 +814,7 @@ function UsersManagementContent() {
                     </select>
                   </div>
                 )}
-                {formData.role === 'STUDENT' && <StudentContentAccessField schoolId={formData.schoolId} defaultGrade={formData.grade} checked={formData.allStudentContent} scope={formData.studentContentScope} onScopeChange={studentContentScope => setFormData(current => ({ ...current, studentContentScope }))} onChange={checked => setFormData(current => ({ ...current, allStudentContent: checked }))} />}
+                {(['STUDENT', 'TEACHER', 'SCHOOL_ADMIN'] as string[]).includes(formData.role) && <StudentContentAccessField unrestrictedTrial={formData.unrestrictedTrial} onUnrestrictedTrialChange={enabled => setFormData(current => ({ ...current, unrestrictedTrial: enabled }))} audience={formData.role as 'STUDENT' | 'TEACHER' | 'SCHOOL_ADMIN'} schoolId={formData.schoolId} defaultGrade={formData.grade} checked={formData.allStudentContent} scope={formData.studentContentScope} onScopeChange={studentContentScope => setFormData(current => ({ ...current, studentContentScope }))} onChange={checked => setFormData(current => ({ ...current, allStudentContent: checked, unrestrictedTrial: checked ? current.unrestrictedTrial : false }))} />}
                 <button
                   disabled={isSubmitting || (formData.allStudentContent && !!formData.studentContentScope && !hasContentSelection(formData.studentContentScope))}
                   className="w-full bg-indigo-600 text-white font-black py-4 rounded-xl mt-6 transition-all hover:bg-indigo-700 disabled:opacity-50 shadow-xl shadow-indigo-600/10 active:scale-95"
@@ -1135,7 +1135,7 @@ function UsersManagementContent() {
                   <label className="block text-sm font-bold text-slate-500 mb-2">{t('usersPage.role')}</label>
                   <select
                     value={formData.role}
-                    onChange={(e) => setFormData({ ...formData, role: e.target.value as UserRole, allStudentContent: false, studentContentScope: null as StudentContentScope | null })}
+                    onChange={(e) => setFormData({ ...formData, role: e.target.value as UserRole, allStudentContent: false, unrestrictedTrial: false, studentContentScope: null as StudentContentScope | null })}
                     className="w-full bg-white border border-slate-200 rounded-xl py-3 px-4 text-slate-800 outline-none focus:border-indigo-500 focus:ring-4 focus:ring-indigo-50 transition-all"
                   >
                     <option value="SCHOOL_ADMIN">{t('usersPage.schoolAdmin')}</option>
@@ -1170,7 +1170,7 @@ function UsersManagementContent() {
                     </select>
                   </div>
                 )}
-                {formData.role === 'STUDENT' && <StudentContentAccessField schoolId={formData.schoolId} defaultGrade={formData.grade} checked={formData.allStudentContent} scope={formData.studentContentScope} onScopeChange={studentContentScope => setFormData(current => ({ ...current, studentContentScope }))} onChange={checked => setFormData(current => ({ ...current, allStudentContent: checked }))} />}
+                {(['STUDENT', 'TEACHER', 'SCHOOL_ADMIN'] as string[]).includes(formData.role) && <StudentContentAccessField unrestrictedTrial={formData.unrestrictedTrial} onUnrestrictedTrialChange={enabled => setFormData(current => ({ ...current, unrestrictedTrial: enabled }))} audience={formData.role as 'STUDENT' | 'TEACHER' | 'SCHOOL_ADMIN'} schoolId={formData.schoolId} defaultGrade={formData.grade} checked={formData.allStudentContent} scope={formData.studentContentScope} onScopeChange={studentContentScope => setFormData(current => ({ ...current, studentContentScope }))} onChange={checked => setFormData(current => ({ ...current, allStudentContent: checked, unrestrictedTrial: checked ? current.unrestrictedTrial : false }))} />}
                 <button
                   disabled={isSubmitting || (formData.allStudentContent && !!formData.studentContentScope && !hasContentSelection(formData.studentContentScope))}
                   className="w-full bg-indigo-600 text-white font-black py-4 rounded-xl mt-6 transition-all hover:bg-indigo-700 disabled:opacity-50 shadow-xl shadow-indigo-600/10 active:scale-95"

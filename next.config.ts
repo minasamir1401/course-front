@@ -48,6 +48,10 @@ const nextConfig: NextConfig = {
 
   async headers() {
     return [
+      ...['/klevro/subjects/:path*', '/klevro/illustrations/:path*', '/klevro/photography/:path*'].map(source => ({
+        source,
+        headers: [{ key: 'Cache-Control', value: 'public, max-age=86400, stale-while-revalidate=604800' }],
+      })),
       {
         source: '/manifest.webmanifest',
         headers: [{ key: 'Cache-Control', value: 'no-cache, must-revalidate' }],

@@ -11,6 +11,21 @@ test("calculator handles arithmetic precedence and parentheses", () => {
   assert.equal(evaluateCalculatorExpression("(2 + 3) * 4"), 20);
 });
 
+test('calculator accepts Arabic digits and pasted math symbols', () => {
+  assert.equal(evaluateCalculatorExpression('٢ × (٣ + ٤) ÷ ٢'), 7);
+  assert.equal(evaluateCalculatorExpression('۲٫۵ + ١٫٥'), 4);
+});
+
+test('calculator accepts scientific notation when reusing large results', () => {
+  assert.equal(evaluateCalculatorExpression('1e+21 / 1e20'), 10);
+  assert.equal(evaluateCalculatorExpression('2e-3 + .008'), .01);
+});
+
+test('calculator rejects unmatched closing parentheses', () => {
+  assert.throws(() => evaluateCalculatorExpression('2+3)'));
+  assert.throws(() => evaluateCalculatorExpression('sqrt(9))'));
+});
+
 test("calculator supports scientific functions and constants", () => {
   assert.equal(evaluateCalculatorExpression("sqrt(81) + 2^3"), 17);
   assert.equal(evaluateCalculatorExpression("sin(pi / 2)", { angleMode: "RAD" }), 1);

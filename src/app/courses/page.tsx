@@ -8,12 +8,12 @@ import ReferenceIcon from '@/components/student/ReferenceIcon';
 import SubjectArtwork from '@/components/student/SubjectArtwork';
 import { fetchStudentStats, readCachedStudentStats } from '@/lib/student-stats';
 import { getSubjectArtwork, normalizeSubject } from '@/lib/subjectArtwork';
-import { studentContentText, studentGradeLabel } from '@/lib/studentLocale';
+import { studentContentText, studentGradeLabel, studentCourseTitle } from '@/lib/studentLocale';
 import { useLanguage } from '@/contexts/LanguageContext';
 import styles from './CoursesPage.module.css';
 
 type Course={id:string;title:string;subject?:string;grade?:string;schoolName?:string;coverImage?:string;course?:{coverImage?:string};image?:string;thumbnail?:string;courseImage?:string;progressPercent?:number;totalLessons?:number;lessonsCount?:number;completedLessonsCount?:number};
-type Stats={name?:string;grade?:string;allStudentContent?:boolean;overallCourseProgress?:number;avgScore?:number|null;passRate?:number|null;totalExams?:number;courseProgresses?:Course[]};
+type Stats={name?:string;grade?:string;allStudentContent?:boolean;unrestrictedTrial?:boolean;overallCourseProgress?:number;avgScore?:number|null;passRate?:number|null;totalExams?:number;courseProgresses?:Course[]};
 type Status=''|'IN_PROGRESS'|'COMPLETED'|'NOT_STARTED';
 const progressOf=(course:Course)=>Math.max(0,Math.min(100,Number(course.progressPercent)||0));
 const statusOf=(course:Course):Exclude<Status,''>=>progressOf(course)>=100?'COMPLETED':progressOf(course)>0?'IN_PROGRESS':'NOT_STARTED';
@@ -33,7 +33,7 @@ export default function CoursesPage() {
   const states:Record<Exclude<Status,''>,string>={NOT_STARTED:txt('لم يبدأ','Not started'),IN_PROGRESS:txt('قيد الدراسة','In progress'),COMPLETED:txt('مكتمل','Completed')};
   const subjects=Array.from(new Map(courses.filter(course=>course.subject).map(course=>{const artwork=getSubjectArtwork(course.subject);return [subjectKey(course),artwork.key==='general'?course.subject!:(ar?artwork.ar:artwork.en)];})).entries());
   const inSubject=courses.filter(course=>!subject||subjectKey(course)===subject);
-  const visible=inSubject.filter(course=>(!status||statusOf(course)===status)&&normalizeSubject(course.title+' '+studentContentText(course,'title',language)+' '+(course.subject||'')+' '+getSubjectArtwork(course.subject)[ar?'ar':'en']).includes(normalizeSubject(search)));
+  const visible=inSubject.filter(course=>(!status||statusOf(course)===status)&&normalizeSubject(course.title+' '+studentCourseTitle(course,language)+' '+(course.subject||'')+' '+getSubjectArtwork(course.subject)[ar?'ar':'en']).includes(normalizeSubject(search)));
   const number=(value:number|null|undefined,percent=false)=>value==null?'—':`${Number(value.toFixed(1)).toLocaleString(ar?'ar-EG':'en-GB')}${percent?'%':''}`;
   const reset=()=>{setSearch('');setSubject('');setStatus('');};
   const metrics=[
@@ -48,6 +48,7 @@ export default function CoursesPage() {
       <div className={styles.identity}><div><p className={styles.greeting}><span>{txt('أهلًا','Hello')}{stats?.name?(ar?'،':','):''}</span>{stats?.name&&<bdi>{stats.name}</bdi>}<span aria-hidden="true">👋</span></p><p>{txt('كل خطوة في مقرراتك تقرّبك من أهدافك.','Every lesson brings you closer to your goals.')}</p></div></div>
       <label className={styles.subjectFilter}><span>{txt('المادة الدراسية','Subject')}</span><select aria-label={txt('المادة','Subject')} value={subject} onChange={e=>setSubject(e.target.value)}><option value="">{txt('كل المواد','All subjects')}</option>{subjects.map(([key,label])=><option value={key} key={key}>{label}</option>)}</select></label>
     </section>
+    {stats?.unrestrictedTrial && <p role="status" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">{txt('حساب تجربة مفتوح · نتائج التجارب لا تدخل ترتيب الطلاب أو تقاريرهم الفعلية.', 'Open trial account · Practice results do not enter student rankings or real reports.')}</p>}
     {error&&<StudentFeedback title={txt('تعذر تحديث المقررات. أعد المحاولة.','Could not refresh your courses. Please retry.')} retry={()=>setReload(value=>value+1)}/>}
     <section className={styles.metrics} aria-label={txt('ملخص تقدمك','Your progress summary')} aria-busy={loading}>{metrics.map(metric=><article key={metric.key} className={styles.metric} data-tone={metric.tone}><span className={styles.metricIcon}><ReferenceIcon name={metric.icon} variant="duotone" size={46}/></span><h2>{metric.label}</h2><strong><bdi className="student-number">{loading&&!stats?'—':metric.value}</bdi></strong><p>{metric.hint}</p><svg className={styles.sparkline} viewBox="0 0 100 38" aria-hidden="true"><defs><linearGradient id={`course-${metric.key}`} x1="0" x2="1" y1="0" y2="1"><stop stopColor="#32c3d4" stopOpacity=".5"/><stop offset="1" stopColor="#c8b6ee" stopOpacity=".06"/></linearGradient></defs><path d="M2 32L18 27L31 18L46 22L60 13L76 20L97 9V38H2Z" fill={`url(#course-${metric.key})`}/><path d="M2 32L18 27L31 18L46 22L60 13L76 20L97 9" fill="none" stroke="#70519c" strokeWidth="2"/></svg></article>)}</section>
     <section className={styles.catalog} aria-labelledby="courses-title">
@@ -61,7 +62,7 @@ export default function CoursesPage() {
         const grade = stats?.allStudentContent ? course.grade : stats?.grade;
         return <article className={styles.card} key={course.id}>
           <div className={styles.cover}><SubjectArtwork subject={course.subject} title={course.title} coverImage={course.coverImage||course.course?.coverImage||course.image||course.thumbnail||course.courseImage} priority={index<4}/><span className={styles.status} data-state={state}><span aria-hidden="true"/>{states[state]}</span></div>
-          <div className={styles.cardBody}><h2><bdi>{studentContentText(course,'title',language)}</bdi></h2><p className={styles.meta}>{course.subject?(artwork.key==='general'?course.subject:(ar?artwork.ar:artwork.en)):txt('مقرر دراسي','Course')}{grade && <> · <bdi>{studentGradeLabel(grade,language)}</bdi></>}{course.schoolName && <> · <bdi>{course.schoolName}</bdi></>} · {number(course.totalLessons||course.lessonsCount||0)} {txt('درس','lessons')}</p>
+          <div className={styles.cardBody}><h2><bdi>{studentCourseTitle(course,language)}</bdi></h2><p className={styles.meta}>{course.subject?(artwork.key==='general'?course.subject:(ar?artwork.ar:artwork.en)):txt('مقرر دراسي','Course')}{grade && <> · <bdi>{studentGradeLabel(grade,language)}</bdi></>}{course.schoolName && <> · <bdi>{course.schoolName}</bdi></>} · {number(course.totalLessons||course.lessonsCount||0)} {txt('درس','lessons')}</p>
             <div className={styles.progressRow}><progress max={100} value={progress} aria-label={course.title}/><strong dir="ltr" className="student-number">{number(progress)}%</strong></div>
             <Link className={styles.courseLink} href={`/courses/${course.id}`}>{progress===0?<Play size={14} aria-hidden="true"/>:ar?<ArrowLeft size={15} aria-hidden="true"/>:<ArrowRight size={15} aria-hidden="true"/>}{progress>=100?txt('مراجعة المقرر','Review course'):progress>0?txt('متابعة التعلم','Continue learning'):txt('ابدأ الآن','Start learning')}</Link>
           </div>

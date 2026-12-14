@@ -18,8 +18,8 @@ export default function CompetitionAdminCard({ room, base, ar }: { room: any; ba
     <p className={styles.muted}>{room.questionCount} {text('سؤال', 'questions')} · {room.participants} {text('مشارك', 'players')}</p>
     <div className={styles.actions} style={{ marginTop: 16 }}>
       <Link className={styles.secondary} href={base + '/competitions/' + room.id + '/preview'}><Eye size={16}/>{text('معاينة كطالب', 'Preview as student')}</Link>
-      <Link className={styles.secondary} href={base + '/competitions/' + room.id + '/edit'}><Pencil size={16}/>{text('تعديل المسابقة', 'Edit competition')}</Link>
-      <Link className={styles.primary} href={base + '/competitions/' + room.id + '/results'}><Eye size={16}/>{text('نتائج الطلاب', 'Student results')}</Link>
+      {room.canManage !== false && <><Link className={styles.secondary} href={base + '/competitions/' + room.id + '/edit'}><Pencil size={16}/>{text('تعديل المسابقة', 'Edit competition')}</Link>
+      <Link className={styles.primary} href={base + '/competitions/' + room.id + '/results'}><Eye size={16}/>{text('نتائج الطلاب', 'Student results')}</Link></>}
     </div>
   </article>;
 }

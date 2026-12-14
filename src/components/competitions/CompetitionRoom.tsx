@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { Trophy, Timer, Play, ArrowRight, Users, CheckCircle2, XCircle, Volume2, VolumeX, Copy, Award } from 'lucide-react';
 import DashboardLayout from '@/components/DashboardLayout';
 import CompetitionAnswerInput from './CompetitionAnswerInput';
+import CompetitionPreview from './CompetitionPreview';
 import CompetitionPlay from './CompetitionPlay';
 import playStyles from './CompetitionPlay.module.css';
 import HtmlRenderer from '@/components/HtmlRenderer';
@@ -29,7 +30,7 @@ export default function CompetitionRoom({ roomId, embedded = false, onChanged }:
     question: previous?.question && JSON.stringify(previous.question) === JSON.stringify(data.question) ? previous.question : data.question,
   })), []);
   const load = useCallback(async () => { const version = revision.current; const data = await competitionRequest(`/${id}`); if (version === revision.current) { applyState(data); if (data.serverNow) setOffset(new Date(data.serverNow).getTime() - Date.now()); } return data; }, [id, applyState]);
-  useEffect(() => { let active = true; const refresh = async () => { if (document.hidden || writing.current) return; try { if (active) await load(); } catch (e) { if (active) setError((e as Error).message); } }; void refresh(); const timer = setInterval(refresh, 2000); const clock = setInterval(() => setNow(Date.now()), 250); if (!adminPath) { void (async () => { const role = getStoredUserRole(pathname) || await resolveClientUserRole(pathname); if (!active || role !== 'STUDENT') return; competitionRequest('/profile').then(data => { if (active) { setProfile(current => ({ ...data.profile, sound: soundTouched.current ? current.sound : data.profile.sound })); profileReady.current = true; } }).catch(() => {}); })(); } return () => { active = false; cancelRequests(); clearInterval(timer); clearInterval(clock); }; }, [load, adminPath, pathname, cancelRequests]);
+  useEffect(() => { let active = true; const refresh = async () => { if (document.hidden || writing.current || state?.unrestrictedTrial) return; try { if (active) await load(); } catch (e) { if (active) setError((e as Error).message); } }; void refresh(); const timer = setInterval(refresh, 2000); const clock = setInterval(() => setNow(Date.now()), 250); if (!adminPath) { void (async () => { const role = getStoredUserRole(pathname) || await resolveClientUserRole(pathname); if (!active || role !== 'STUDENT') return; competitionRequest('/profile').then(data => { if (active) { setProfile(current => ({ ...data.profile, sound: soundTouched.current ? current.sound : data.profile.sound })); profileReady.current = true; } }).catch(() => {}); })(); } return () => { active = false; cancelRequests(); clearInterval(timer); clearInterval(clock); }; }, [load, adminPath, pathname, cancelRequests, state?.unrestrictedTrial]);
   const room = state?.room; const q = state?.question; const entry = state?.entry;
   const remaining = q ? Math.max(0, Math.ceil((new Date(q.startedAt).getTime() + q.seconds * 1000 - (now + offset)) / 1000)) : 0;
   const feedbackData = state?.feedback;
@@ -73,6 +74,7 @@ export default function CompetitionRoom({ roomId, embedded = false, onChanged }:
     if (sound) feedback.unlock(true);
     if (profileReady.current) void competitionRequest('/profile', { sound }, 'PUT').catch(() => {});
   };
+  if (!adminPath && state?.unrestrictedTrial) return <CompetitionPreview trial roomId={id}/>;
   if (!adminPath) {
     const game = <CompetitionPlay state={state} ar={ar} busy={busy} remaining={remaining} complete={complete} error={error}
       sound={profile.sound && !!state?.policy?.sound} soundAllowed={!!state?.policy?.sound} password={password} setPassword={setPassword}

@@ -32,8 +32,6 @@ const SCIENTIFIC_BUTTON_ROWS = [
   ["abs(", "pi", "e", ")"],
 ];
 
-const formatDisplayValue = (value: string) => value || "0";
-
 export default function StudentExamCalculator() {
   const [isOpen, setIsOpen] = useState(false);
   const [expression, setExpression] = useState("");
@@ -81,7 +79,8 @@ export default function StudentExamCalculator() {
   );
 
   const appendValue = (value: string) => {
-    setExpression((current) => `${current}${value}`);
+    setExpression((current) => `${current}${value}`.slice(0, 500));
+    setResult('');
   };
 
   const clearAll = () => {
@@ -197,9 +196,10 @@ export default function StudentExamCalculator() {
                   {angleMode}
                 </span>
               </div>
-              <div className="text-right break-all text-slate-700 font-mono text-lg min-h-[32px]">
-                {formatDisplayValue(expression)}
-              </div>
+              <input type="text" aria-label="Calculation expression" value={expression} placeholder="0" autoComplete="off" spellCheck={false} maxLength={500}
+                onChange={event => { setExpression(event.target.value); setResult(''); }}
+                onKeyDown={event => { event.stopPropagation(); if (event.key === 'Enter' || event.key === '=') { event.preventDefault(); handleEvaluate(); } }}
+                className="w-full min-w-0 bg-transparent text-right text-slate-700 font-mono text-lg min-h-[32px] outline-none focus:ring-2 focus:ring-indigo-300 rounded"/>
               <output aria-label="Calculation result" className="block text-right break-all text-indigo-600 font-black text-2xl min-h-[32px] mt-2">
                 {result || " "}
               </output>

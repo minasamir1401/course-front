@@ -37,7 +37,10 @@ export const formatCalculatorValue = (value: number) => {
 };
 
 const tokenizeExpression = (expression: string) => {
-  const cleanedExpression = expression.replace(/\s+/g, "").toLowerCase();
+  const cleanedExpression = expression.replace(/[٠-٩]/g, digit => String(digit.charCodeAt(0) - 0x660))
+    .replace(/[۰-۹]/g, digit => String(digit.charCodeAt(0) - 0x6f0))
+    .replace(/×/g, '*').replace(/÷/g, '/').replace(/−/g, '-').replace(/٫/g, '.')
+    .replace(/\s+/g, "").toLowerCase();
   if (!cleanedExpression) {
     throw new Error("Expression is empty");
   }
@@ -49,14 +52,9 @@ const tokenizeExpression = (expression: string) => {
     const currentChar = cleanedExpression[index];
 
     if (isDigit(currentChar) || currentChar === ".") {
-      let value = currentChar;
-      index += 1;
-      while (index < cleanedExpression.length) {
-        const nextChar = cleanedExpression[index];
-        if (!isDigit(nextChar) && nextChar !== ".") break;
-        value += nextChar;
-        index += 1;
-      }
+      const value = cleanedExpression.slice(index).match(/^(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?/)?.[0];
+      if (!value) throw new Error('Invalid number');
+      index += value.length;
       const parsedNumber = Number(value);
       if (!Number.isFinite(parsedNumber)) {
         throw new Error("Invalid number");
@@ -157,13 +155,14 @@ const toReversePolishNotation = (tokens: Token[]) => {
     }
 
     if (token.type === "paren" && token.value === ")") {
+      let matched = false;
       while (operators.length > 0) {
         const popped = operators.pop() as Token;
-        if (popped.type === "paren" && popped.value === "(") break;
+        if (popped.type === "paren" && popped.value === "(") { matched = true; break; }
         output.push(popped);
       }
 
-      if (!operators.every((item) => !(item.type === "paren" && item.value === ")"))) {
+      if (!matched) {
         throw new Error("Invalid parentheses");
       }
 

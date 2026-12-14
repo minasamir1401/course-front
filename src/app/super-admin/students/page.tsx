@@ -42,7 +42,7 @@ export default function StudentsManagement() {
     schoolId: "",
     role: "STUDENT",
     grade: "",
-    allStudentContent: false, studentContentScope: null as StudentContentScope | null
+    allStudentContent: false, unrestrictedTrial: false, studentContentScope: null as StudentContentScope | null
   });
 
   const GRADES = [
@@ -103,7 +103,7 @@ export default function StudentsManagement() {
       schoolId: student.schoolId || "",
       role: "STUDENT",
       grade: student.grade || "",
-      allStudentContent: student.allStudentContent === true, studentContentScope: student.studentContentScope ?? null
+      allStudentContent: student.allStudentContent === true, unrestrictedTrial: student.unrestrictedTrial === true, studentContentScope: student.studentContentScope ?? null
     });
     setEditingStudentId(student.id);
     setIsEditMode(true);
@@ -111,7 +111,7 @@ export default function StudentsManagement() {
   };
 
   const resetForm = () => {
-    setFormData({ name: "", username: "", password: "", schoolId: "", role: "STUDENT", grade: "", allStudentContent: false, studentContentScope: null as StudentContentScope | null });
+    setFormData({ name: "", username: "", password: "", schoolId: "", role: "STUDENT", grade: "", allStudentContent: false, unrestrictedTrial: false, studentContentScope: null as StudentContentScope | null });
     setIsEditMode(false);
     setEditingStudentId(null);
   };
@@ -275,7 +275,7 @@ export default function StudentsManagement() {
                       {schools.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
                     </select>
                   </div>
-                  <StudentContentAccessField schoolId={formData.schoolId} defaultGrade={formData.grade} checked={formData.allStudentContent} scope={formData.studentContentScope} onScopeChange={studentContentScope => setFormData(current => ({ ...current, studentContentScope }))} onChange={checked => setFormData(current => ({ ...current, allStudentContent: checked }))} />
+                  <StudentContentAccessField unrestrictedTrial={formData.unrestrictedTrial} onUnrestrictedTrialChange={enabled => setFormData(current => ({ ...current, unrestrictedTrial: enabled }))} schoolId={formData.schoolId} defaultGrade={formData.grade} checked={formData.allStudentContent} scope={formData.studentContentScope} onScopeChange={studentContentScope => setFormData(current => ({ ...current, studentContentScope }))} onChange={checked => setFormData(current => ({ ...current, allStudentContent: checked, unrestrictedTrial: checked ? current.unrestrictedTrial : false }))} />
                 </div>
 
                 <div className="space-y-4 p-4 bg-white/2 rounded-2xl border border-white/5">

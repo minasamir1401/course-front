@@ -16,11 +16,13 @@ export default function SubjectArtwork({subject,title='',coverImage,variant='cov
   const [failedSource,setFailedSource]=useState<string|null>(null);
   const src=custom&&custom!==failedSource?custom:(examArt?.src||artwork.src);
   const isCustom=src===custom;
+  const responsiveKey = src.match(/^\/klevro\/subjects\/([a-z-]+)\.webp$/)?.[1] || (src === '/klevro/illustrations/dashboard-education.png' ? 'general' : null);
+  const imageSizes=sizes ?? (variant==='thumbnail'?'84px':variant==='preview'?'180px':'(max-width: 480px) 100vw, (max-width: 1000px) 50vw, 25vw');
   const Motif = [BookOpen, Compass, FlaskConical, GraduationCap, Lightbulb, Target][examArt?.motif||0];
   return <div className={`${styles.artwork} ${styles[variant]} ${examArt&&!isCustom?styles.exam:''} ${className}`} data-subject={artwork.key} data-custom-cover={isCustom?'true':'false'} data-exam-artwork={examKey} data-artwork-fingerprint={examArt?.fingerprint}
     style={examArt&&!isCustom?{background:`linear-gradient(${examArt.angle}deg,${examArt.from},#fff 55%,${examArt.to})`,color:examArt.accent}:undefined}>
     {examArt&&!isCustom&&<><span className={styles.orbit} aria-hidden="true" style={{transform:`translate(${examArt.offset}%,${-examArt.offset}%) rotate(${examArt.angle}deg)`}}/><span className={styles.motif} aria-hidden="true"><Motif strokeWidth={1.7}/></span></>}
-    <Image src={src} alt="" aria-hidden="true" fill preload={priority} sizes={sizes ?? (variant==='thumbnail'?'84px':variant==='preview'?'180px':'(max-width: 480px) 100vw, (max-width: 1000px) 50vw, 25vw')} className={isCustom?styles.uploaded:styles.illustration} unoptimized={shouldSkipImageOptimization(src)} onError={isCustom?()=>setFailedSource(src):undefined}/>
+    {responsiveKey ? <img src={`/klevro/subjects/responsive/${responsiveKey}-640.webp`} srcSet={[360,640,960].map(width=>`/klevro/subjects/responsive/${responsiveKey}-${width}.webp ${width}w`).join(', ')} sizes={imageSizes} alt="" aria-hidden="true" loading={priority?'eager':'lazy'} fetchPriority={priority?'high':'auto'} decoding="async" className={styles.illustration} style={{position:'absolute',inset:0,width:'100%',height:'100%'}}/> : <Image src={src} alt="" aria-hidden="true" fill preload={priority} sizes={imageSizes} className={isCustom?styles.uploaded:styles.illustration} unoptimized={shouldSkipImageOptimization(src)} onError={isCustom?()=>setFailedSource(src):undefined}/>}
   </div>;
 }
 export function SubjectPreview({subject,title='',coverImage,language,allowCustomCover=true}:{subject?:unknown;title?:string;coverImage?:string|null;language:string;allowCustomCover?:boolean}) {

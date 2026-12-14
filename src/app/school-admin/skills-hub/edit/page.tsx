@@ -310,7 +310,7 @@ export default function EditSchoolSkillClusterPage() {
     );
   }
 
-  const canModify = !clusterData.isCentral && (clusterData.schoolId === schoolId || !clusterData.schoolId);
+  const canModify = clusterData.canManage ?? (!clusterData.isCentral && (clusterData.schoolId === schoolId || !clusterData.schoolId));
 
   return (
     <DashboardLayout>

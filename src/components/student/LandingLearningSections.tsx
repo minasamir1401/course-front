@@ -15,12 +15,12 @@ export default function LandingLearningSections({ ar }: { ar: boolean }) {
     <section id="learning-experience" className={`${styles.container} ${styles.learningSection}`} aria-labelledby="learning-title">
       <div className={styles.learningCopy}>
         <p className={styles.kicker}>{txt('داخل تجربة Klevro', 'THE LEARNING EXPERIENCE')}</p>
-        <h2 id="learning-title">{txt('من «فهمت الفكرة»', 'From understanding')}<br/><span>{txt('إلى «أقدر أطبّقها».', 'to putting it into practice.')}</span></h2>
+        <h2 id="learning-title" aria-label={txt('من الفهم إلى التطبيق', 'From Understanding into Practice')}>{txt('من «فهمت الفكرة»', 'From Understanding')}<br/><span>{txt('إلى «أقدر أطبّقها».', 'into Practice')}</span></h2>
         <p className={styles.sectionIntro}>{txt('الدرس مش مجرد محتوى تشاهده. مساحة منظّمة تربط الشرح بالتدريب، وتساعدك ترجع للخطوة اللي تحتاجها.', 'A lesson is more than content to watch. It connects explanations and practice in one organised space, with room to revisit what you need.')}</p>
         <ul className={styles.learningPoints}>{learning.map(({ icon: Icon, title, body }) => <li key={title}><span><Icon size={20} aria-hidden="true"/></span><div><h3>{title}</h3><p>{body}</p></div></li>)}</ul>
         <Link className={styles.editorialLink} href="/login">{txt('اكتشف دروسك المتاحة', 'Explore your available lessons')}<ArrowUpRight size={18} aria-hidden="true"/></Link>
       </div>
-      <figure className={`${photos.photo} ${photos.lesson}`}><Image src="/klevro/photography/saudi-practice-hq.webp" alt={txt('طالبة سعودية تتدرّب على الرياضيات باستخدام أدوات تعليمية وجهاز لوحي', 'A Saudi student practising mathematics with learning materials and a tablet')} fill quality={90} sizes="(max-width: 750px) 120vw, (max-width: 1300px) 72vw, 840px"/></figure>
+      <figure className={`${photos.photo} ${photos.lesson}`}><img src="/klevro/photography/understanding-practice-v2-1120.webp" srcSet="/klevro/photography/understanding-practice-v2-640.webp 640w, /klevro/photography/understanding-practice-v2-1120.webp 1120w" alt={txt('درجات ومجسمات وأدوات هندسية ترمز إلى الانتقال من الفهم للتطبيق', 'Steps, geometric models and learning tools representing understanding into practice')} loading="lazy" decoding="async" sizes="(max-width: 750px) 100vw, 560px" style={{position:'absolute',inset:0,width:'100%',height:'100%'}}/></figure>
     </section>
 
     <section id="learning-companion" className={`${styles.container} ${styles.companionSection}`} aria-labelledby="companion-title">

@@ -30,3 +30,10 @@ export function studentGradeLabel(value: string | null | undefined, language: st
   }
   return value;
 }
+
+/** Retain authored names and expose a program prefix supplied by the school label. */
+export function studentCourseTitle(course: any, language: string): string {
+  const title = studentContentText(course, 'title', language);
+  const program = String(course?.schoolName || course?.school?.name || '').match(/\b(DSAT|SAAT|NAFS|SAT)\b/i)?.[1]?.toUpperCase();
+  return program && !/\b(DSAT|SAAT|NAFS|SAT)\b/i.test(title) ? `${program} · ${title}` : title;
+}

@@ -260,7 +260,7 @@ export default function SchoolAdminSkillsHubView() {
               <>
                 <div className="flex flex-col gap-4 sm:gap-6 pb-10 sm:pb-20">
                    {clusters.map((cluster) => {
-                      const canEditOrDelete = !cluster.isCentral && (cluster.schoolId === schoolId || !cluster.schoolId);
+                      const canEditOrDelete = cluster.canManage ?? (!cluster.isCentral && (cluster.schoolId === schoolId || !cluster.schoolId));
                       return (
                         <div key={cluster.id} className="group bg-white rounded-[20px] sm:rounded-[30px] border border-slate-100 p-4 sm:p-6 hover:shadow-3xl hover:shadow-amber-500/10 transition-all duration-500 relative overflow-hidden flex flex-col md:flex-row items-center gap-6">
                           <div className="absolute top-0 right-0 w-1.5 h-full bg-gradient-to-b from-amber-400 to-orange-500 transform scale-y-0 group-hover:scale-y-100 transition-transform duration-500 origin-top"></div>

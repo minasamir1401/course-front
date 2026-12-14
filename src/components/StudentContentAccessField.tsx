@@ -5,10 +5,11 @@ import { apiFetch, API_URL } from '@/lib/api';
 import { contentGrades, contentKinds, excludedKinds, emptyContentScope, normalizeContentScope, hasContentSelection, type StudentContentScope } from '@/lib/studentContentScope';
 
 type Item = { id: string; title: string; kind: keyof typeof contentKinds; context?: string; included: boolean | null; parentId?: string; blockedByParent?: boolean };
-export default function StudentContentAccessField({ checked, onChange, scope, onScopeChange, schoolId = '', defaultGrade = '' }: {
+export default function StudentContentAccessField({ checked, onChange, scope, onScopeChange, schoolId = '', defaultGrade = '', audience = 'STUDENT', unrestrictedTrial = false, onUnrestrictedTrialChange }: {
   checked: boolean; onChange: (checked: boolean) => void;
   scope: StudentContentScope | null; onScopeChange: (scope: StudentContentScope | null) => void;
-  schoolId?: string; defaultGrade?: string;
+  unrestrictedTrial?: boolean; onUnrestrictedTrialChange?: (enabled: boolean) => void;
+  schoolId?: string; defaultGrade?: string; audience?: 'STUDENT' | 'TEACHER' | 'SCHOOL_ADMIN';
 }) {
   const { language } = useLanguage(), hintId = useId(), ar = language === 'ar';
   const txt = (a: string, e: string) => ar ? a : e;
@@ -16,7 +17,15 @@ export default function StudentContentAccessField({ checked, onChange, scope, on
   const [items, setItems] = useState<Item[]>([]), [labels, setLabels] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(false), [error, setError] = useState(''), [retry, setRetry] = useState(0), [hasMore, setHasMore] = useState(false);
   const current = scope ? normalizeContentScope(scope) : { ...emptyContentScope(), allContent: true };
-  const schoolFilter = schoolId || current.schoolIds[0] || '';
+  const staff = audience !== 'STUDENT';
+  const schoolFilter = staff ? current.schoolIds[0] || '' : schoolId || current.schoolIds[0] || '';
+  const [sourceSchools, setSourceSchools] = useState<{ id: string; name: string }[]>([]);
+  useEffect(() => {
+    if (!staff) return;
+    const abort = new AbortController();
+    apiFetch(`${API_URL}/auth/schools`, { signal: abort.signal }).then(response => response.ok ? response.json() : []).then(data => { if (!abort.signal.aborted) setSourceSchools(Array.isArray(data) ? data : []); }).catch(() => {});
+    return () => abort.abort();
+  }, [staff]);
   const selectedKey = JSON.stringify(current);
   const previousSchool = useRef(schoolId);
   const names: Record<string, string> = ar
@@ -26,7 +35,7 @@ export default function StudentContentAccessField({ checked, onChange, scope, on
   useEffect(() => {
     const changed = previousSchool.current !== schoolId;
     previousSchool.current = schoolId;
-    if (!checked || (!schoolId && !changed)) return;
+    if (staff || !checked || (!schoolId && !changed)) return;
     const ids = schoolId ? [schoolId] : [];
     if (JSON.stringify(current.schoolIds) !== JSON.stringify(ids)) onScopeChange({ ...current, schoolIds: ids });
     setPage(1);
@@ -54,7 +63,7 @@ export default function StudentContentAccessField({ checked, onChange, scope, on
         const response = await apiFetch(`${API_URL}/admin/student-content/options`, {
           method: 'POST', signal: abort.signal,
           headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${localStorage.getItem('super_admin_token')}` },
-          body: JSON.stringify({ q: query, kind, page, schoolId: schoolFilter, grades: current.grades, scope: { ...current, schoolIds: schoolFilter ? [schoolFilter] : [] } }),
+          body: JSON.stringify({ includeHiddenLessons: unrestrictedTrial, q: query, kind, page, schoolId: schoolFilter, grades: current.grades, scope: { ...current, schoolIds: schoolFilter ? [schoolFilter] : [] } }),
         });
         if (!response.ok) throw new Error();
         const data = await response.json();
@@ -66,7 +75,7 @@ export default function StudentContentAccessField({ checked, onChange, scope, on
       finally { if (!abort.signal.aborted) setLoading(false); }
     }, 300);
     return () => { clearTimeout(timeout); abort.abort(); };
-  }, [checked, selectedKey, schoolFilter, query, kind, page, retry, ar]);
+  }, [checked, selectedKey, schoolFilter, query, kind, page, retry, ar, unrestrictedTrial]);
 
   const changeGrade = (grade: string) => {
     setPage(1);
@@ -86,9 +95,11 @@ export default function StudentContentAccessField({ checked, onChange, scope, on
         onChange(event.target.checked);
         onScopeChange(event.target.checked ? { ...emptyContentScope(), schoolIds: schoolId ? [schoolId] : [], grades: defaultGrade ? [defaultGrade] : [], allContent: !defaultGrade } : null);
       }} aria-describedby={hintId} className="mt-0.5 size-4 shrink-0 accent-blue-600" />
-      <span className="min-w-0"><span className="block text-sm font-bold">{txt('تفعيل محتوى المدارس لحساب التجربة', 'Enable school content for a trial account')}</span><span id={hintId} className="mt-1 block text-xs leading-relaxed opacity-85">{txt('اختر المحتوى المتاح للطالب. تفعيل حساب موجود يتطلب كلمة مرور جديدة.', 'Choose student content. Enabling an existing account requires a new password.')}</span></span>
+      <span className="min-w-0"><span className="block text-sm font-bold">{staff ? audience === 'TEACHER' ? txt('تفعيل المحتوى المعروض لحساب المدرس', 'Enable selected content for this teacher') : txt('تفعيل المحتوى المعروض لحساب مدير المدرسة', 'Enable selected content for this school administrator') : txt('تفعيل محتوى المدارس لحساب التجربة', 'Enable school content for a trial account')}</span><span id={hintId} className="mt-1 block text-xs leading-relaxed opacity-85">{staff ? txt('اختر المحتوى المتاح لهذا الحساب للعرض والتجربة. تفعيل حساب موجود يتطلب كلمة مرور جديدة.', 'Choose content this account can view and preview. Enabling an existing account requires a new password.') : txt('اختر المحتوى المتاح للطالب. تفعيل حساب موجود يتطلب كلمة مرور جديدة.', 'Choose student content. Enabling an existing account requires a new password.')}</span></span>
     </label>
     {checked && <>
+      {!staff && onUnrestrictedTrialChange && <label className="flex items-start gap-3 rounded-lg border border-amber-300 bg-amber-50 p-3 text-slate-800"><input type="checkbox" checked={unrestrictedTrial} onChange={event => onUnrestrictedTrialChange(event.target.checked)} className="mt-1 size-4 shrink-0" /><span><strong className="block text-sm">{txt('فتح جميع القيود لحساب التجربة', 'Unlock all restrictions for this trial account')}</strong><span className="mt-1 block text-xs leading-relaxed">{txt('يفتح المحتوى المختار دون قيود المواعيد أو كلمة مرور الاختبار أو عدد المحاولات، ويعرض نتيجة تجربته وإجاباته كاملة. المحاولات تجريبية ولا تدخل نتائج الطلاب أو ترتيبهم. تفعيل حساب موجود يتطلب كلمة مرور جديدة.', 'Opens selected content without dates, exam passwords or attempt limits and shows full feedback. Practice attempts are excluded from real student results and rankings. Enabling an existing account requires a new password.')}</span></span></label>}
+      {staff && <label className="block space-y-2 text-sm font-bold"><span>{txt('مصدر المحتوى', 'Content source')}</span><select aria-label={txt('مصدر المحتوى', 'Content source')} className="w-full rounded-lg border border-slate-300 bg-white p-2.5 text-slate-800" value={schoolFilter} onChange={event => { onScopeChange({ ...current, schoolIds: event.target.value ? [event.target.value] : [] }); setPage(1); }}><option value="">{txt('كل المدارس', 'All schools')}</option>{sourceSchools.map(source => <option key={source.id} value={source.id}>{source.name}</option>)}</select></label>}
       <p className="rounded-lg bg-blue-500/10 p-2.5 text-xs font-bold">{schoolFilter ? txt('المحتوى مفلتر بالمدرسة المختارة.', 'Content is filtered to the selected school.') : txt('لم تُحدد مدرسة: المحتوى من جميع المدارس.', 'No school selected: content from all schools.')}</p>
       <fieldset className="flex flex-wrap gap-4 text-sm"><legend className="sr-only">{txt('نطاق المحتوى', 'Content scope')}</legend>
         <label className="flex items-center gap-2"><input type="radio" name={`${hintId}-mode`} checked={current.allContent} onChange={() => { onScopeChange({ ...current, allContent: true, grades: [] }); setPage(1); }} />{schoolFilter ? txt('كل محتوى المدرسة', 'All school content') : txt('كل المحتوى المنشور', 'All published content')}</label>

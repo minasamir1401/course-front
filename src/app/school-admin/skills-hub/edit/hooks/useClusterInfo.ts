@@ -43,6 +43,8 @@ export const useClusterInfo = (props: { clusterId: string | null; language: stri
         if (current) {
           setClusterData({
             id: current.id,
+            schoolId: current.schoolId,
+            canManage: current.canManage,
             name: current.name || "",
             description: current.description || "",
             subject: current.subject || "",
