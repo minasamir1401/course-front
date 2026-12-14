@@ -1,0 +1,29 @@
+.option {
+  display: grid;
+  grid-template-columns: 2rem minmax(0, 1fr);
+  align-items: start;
+  gap: .75rem .875rem;
+  min-width: 0;
+}
+
+.content {
+  min-width: 0;
+  word-break: normal;
+  overflow-wrap: anywhere;
+}
+
+.content :global(.prose) {
+  word-break: normal;
+  overflow-wrap: anywhere;
+}
+
+.status {
+  grid-column: 2;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .5rem;
+  min-width: 0;
+}
+
+.status > span { max-width: 100%; }

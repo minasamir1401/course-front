@@ -20,6 +20,7 @@ import InteractiveQuestionRenderer from "@/components/InteractiveQuestionRendere
 import { getSubmissionTotalPoints } from "@/lib/examResult";
 import { getExamSessionToken } from "@/lib/examSession";
 import SubmissionOutcome from '@/components/reports/SubmissionOutcome';
+import optionStyles from './ResultOptions.module.css';
 
 const t = (key: string, lang: 'ar' | 'en') => {
   const translations: Record<string, { ar: string; en: string }> = {
@@ -916,8 +917,7 @@ export default function ExamResultPage() {
                               }
 
                               return (
-                                <div key={oIdx} className={`p-4 sm:p-5 rounded-2xl border-2 transition-all flex items-center justify-between gap-3 ${bgClass}`}>
-                                  <div className="flex items-center gap-3.5 flex-1 text-start min-w-0">
+                                <div key={oIdx} className={`${optionStyles.option} p-4 sm:p-5 rounded-2xl border-2 transition-all ${bgClass}`}>
                                     <span className={`w-8 h-8 rounded-xl flex items-center justify-center font-black text-sm shrink-0 transition-colors ${
                                       isSelectedOption && isCorrectOption ? "bg-emerald-600 text-white shadow-sm"
                                         : isSelectedOption && !isCorrectOption ? "bg-rose-600 text-white shadow-sm"
@@ -926,14 +926,13 @@ export default function ExamResultPage() {
                                     }`}>
                                       {getOptionLetter(oIdx, lang)}
                                     </span>
-                                    <span className={`font-bold flex-1 break-words ${textClass}`}>
-                                      <HtmlRenderer html={isTrueFalse ? translateTrueFalse(opt) : cleanOptionText(opt)} tag="span" />
-                                    </span>
-                                  </div>
-                                  <div className="flex items-center gap-2 shrink-0">
+                                    <div className={`${optionStyles.content} exam-option-content font-bold text-start ${textClass}`}>
+                                      <HtmlRenderer html={isTrueFalse ? translateTrueFalse(opt) : cleanOptionText(opt)} />
+                                    </div>
+                                  {(badgeEl || icon) && <div className={optionStyles.status}>
                                     {badgeEl}
                                     {icon}
-                                  </div>
+                                  </div>}
                                 </div>
                               );
                             })}
