@@ -1,3 +1,4 @@
+import { protectRenderedMath } from './richTextMath';
 import { API_URL } from './api';
 
 function maskClientMedia(text: string): { masked: string; mediaTokens: string[] } {
@@ -57,26 +58,45 @@ async function postTranslateJson(payload: Record<string, unknown>): Promise<any>
   throw new Error('Translation request failed');
 }
 
+// Equations are carried locally, not sent as expanded KaTeX/MathML to translation.
+// Empty HTML markers stay outside the provider's visible-text runs on the server.
+function maskClientContent(text: string) {
+  const nonce = globalThis.crypto?.randomUUID?.() ?? Math.random().toString(36).slice(2);
+  const prefix = `__KLEVRO_TRANSLATION_MATH_${nonce}_`;
+  const rendered = protectRenderedMath(text), mathTokens: Array<{ marker: string; original: string }> = [];
+  const content = rendered.html.replace(/<[^>]+>|\x00RENDERED(\d+)\x00|\\begin\{([^}]+)\}[\s\S]*?\\end\{\2\}|\$\$[\s\S]*?\$\$|\\\[[\s\S]*?\\\]|\\\([\s\S]*?\\\)|(?<!\$)\$(?:\\.|[^$\n])+\$(?!\$)/g, (part, index) => {
+    if (part.startsWith('<')) return part;
+    const original = part.startsWith('\x00RENDERED') ? rendered.blocks[Number(index)] : part;
+    const marker = `<span data-klevro-translation-math="${prefix}${mathTokens.length}__"></span>`;
+    mathTokens.push({ marker, original });
+    return marker;
+  });
+  return { ...maskClientMedia(content), mathTokens, original: text };
+}
+function restoreClientContent(text: string, protectedContent: ReturnType<typeof maskClientContent>): string {
+  let restored = restoreClientMedia(text, protectedContent.mediaTokens);
+  for (const { marker } of protectedContent.mathTokens) {
+    // Never save a partial translation after losing or duplicating an equation.
+    if (restored.split(marker).length !== 2) return protectedContent.original;
+  }
+  for (const { marker, original } of protectedContent.mathTokens) restored = restored.replace(marker, () => original);
+  return restored;
+}
+
 export async function translateText(
   text: string,
   from: 'ar' | 'en' = 'ar',
   to: 'ar' | 'en' = 'en'
 ): Promise<string> {
   if (!text || !text.trim()) return text;
-
-  const stats = measureMaskedStats(text);
+  const protectedContent = maskClientContent(text), masked = protectedContent.masked;
+  const stats = measureMaskedStats(masked);
   if (stats.runs > 120 || stats.effectiveLen > 3600 || stats.maskedLen > 90_000) {
-    const chunks = splitOversizedTranslationText(text);
-    if (chunks.length > 1) {
-      const translatedChunks = await translateBatch(chunks, from, to);
-      return translatedChunks.join('');
-    }
+    const chunks = splitOversizedTranslationText(masked);
+    if (chunks.length > 1) return restoreClientContent((await translateBatch(chunks, from, to)).join(''), protectedContent);
   }
-
-  const { masked, mediaTokens } = maskClientMedia(text);
   const data = await postTranslateJson({ text: masked, from, to });
-  const translated = data.translatedText || masked;
-  return restoreClientMedia(translated, mediaTokens);
+  return restoreClientContent(data.translatedText || masked, protectedContent);
 }
 
 const SAFE_PROTECTED_TOKEN_RE = /(<img\b[^>]*>|<[^>]+>|\$\$[\s\S]+?\$\$|\\begin\{[^}]+\}[\s\S]*?\\end\{[^}]+\}|\\\[[\s\S]+?\\\]|\\\([\s\S]+?\\\)|\$(?:\\.|[^$\n])+\$|__[A-Z_]+_\d+__)/g;
@@ -143,7 +163,7 @@ function splitProtectedAtomicTokens(text: string): string[] {
 
 function splitOversizedTranslationText(text: string, maxRuns = 120, maxEffective = 3600): string[] {
   const initial = measureMaskedStats(text);
-  if (initial.runs <= maxRuns && initial.effectiveLen <= maxEffective) {
+  if (initial.runs <= maxRuns && initial.effectiveLen <= maxEffective && initial.maskedLen <= 90_000) {
     return [text];
   }
 
@@ -164,7 +184,7 @@ function splitOversizedTranslationText(text: string, maxRuns = 120, maxEffective
   const atomicSegments: string[] = [];
   for (const seg of blockSegments) {
     const segStats = measureMaskedStats(seg);
-    if (segStats.runs <= maxRuns && segStats.effectiveLen <= maxEffective) {
+    if (segStats.runs <= maxRuns && segStats.effectiveLen <= maxEffective && segStats.maskedLen <= 90_000) {
       atomicSegments.push(seg);
     } else {
       atomicSegments.push(...splitProtectedAtomicTokens(seg));
@@ -176,7 +196,7 @@ function splitOversizedTranslationText(text: string, maxRuns = 120, maxEffective
   for (const seg of atomicSegments) {
     const candidate = current + seg;
     const stats = measureMaskedStats(candidate);
-    if (current && (stats.runs > maxRuns || stats.effectiveLen > maxEffective)) {
+    if (current && (stats.runs > maxRuns || stats.effectiveLen > maxEffective || stats.maskedLen > 90_000)) {
       chunks.push(current);
       current = seg;
     } else {
@@ -187,7 +207,14 @@ function splitOversizedTranslationText(text: string, maxRuns = 120, maxEffective
   return chunks.length > 0 ? chunks : [text];
 }
 
-export async function translateBatch(
+export async function translateBatch(texts: string[], from: 'ar' | 'en' = 'ar', to: 'ar' | 'en' = 'en', metadata?: 'all' | number[]): Promise<string[]> {
+  if (!Array.isArray(texts) || !texts.length) return [];
+  const protectedItems = texts.map(text => maskClientContent(String(text ?? '')));
+  const translated = await translateMaskedBatch(protectedItems.map(item => item.masked), from, to, metadata);
+  return translated.map((text, index) => restoreClientContent(text, protectedItems[index]));
+}
+
+async function translateMaskedBatch(
   texts: string[],
   from: 'ar' | 'en' = 'ar',
   to: 'ar' | 'en' = 'en',
