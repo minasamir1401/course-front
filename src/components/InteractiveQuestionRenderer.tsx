@@ -20,6 +20,7 @@ import MemoryGameRenderer from "./interactive-question-renderer/renderers/Memory
 import WordScrambleRenderer from "./interactive-question-renderer/renderers/WordScrambleRenderer";
 import SentenceReorderRenderer from "./interactive-question-renderer/renderers/SentenceReorderRenderer";
 import MathEquationRenderer from "./interactive-question-renderer/renderers/MathEquationRenderer";
+import EssayRenderer from "./interactive-question-renderer/renderers/EssayRenderer";
 import SequenceOrderRenderer from "./interactive-question-renderer/renderers/SequenceOrderRenderer";
 import CountObjectsRenderer from "./interactive-question-renderer/renderers/CountObjectsRenderer";
 import ImageLabelRenderer from "./interactive-question-renderer/renderers/ImageLabelRenderer";
@@ -72,6 +73,8 @@ export default function InteractiveQuestionRenderer({ question, value, onChange,
     const qType = effectiveQuestion.type === "QUESTION" && effectiveQuestion.label ? effectiveQuestion.label : effectiveQuestion.type;
 
     switch (qType) {
+      case "ESSAY":
+        return <EssayRenderer value={value} onChange={onChange} language={language} />;
       case "MCQ":
         return <McqRenderer question={effectiveQuestion} value={value} onChange={onChange} language={language} />;
       case "TRUE_FALSE":
@@ -130,7 +133,7 @@ export default function InteractiveQuestionRenderer({ question, value, onChange,
   };
 
   return (
-    <div ref={containerRef} className="w-full relative min-h-[300px]">
+    <div key={effectiveQuestion.id || `${effectiveQuestion.type}:${JSON.stringify(effectiveQuestion.options)}`} ref={containerRef} className="w-full relative min-h-[300px]">
       {renderWidget()}
     </div>
   );

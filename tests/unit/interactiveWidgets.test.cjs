@@ -9,6 +9,23 @@ const data = require('../../src/lib/interactiveQuestionData.ts');
 const {isAnswerCorrect} = require('../../src/lib/answerEvaluation.ts');
 const {parseInteractiveFromExcel} = require('../../src/lib/slidesExcelWorkbook.ts');
 const {normalizePersistedExamQuestion} = require('../../src/lib/persistedExamQuestion.ts');
+const interaction = require('../../src/lib/questionInteraction.ts');
+test('flash card confirmation represents a complete review, while essays require actual text', () => {
+  const q = {type:'QUESTION',label:'FLASH_CARD',options:{cards:[{front:'Q1',back:'A1'},{front:'Q2',back:'A2'}]}};
+  assert.equal(interaction.questionConfirmLabel(q,'en'),'Finish Review');
+  assert.equal(interaction.questionConfirmLabel(q,'ar'),'إنهاء المراجعة');
+  assert.equal(interaction.canConfirmQuestion(q,'{"reviewed":[0]}'),false);
+  assert.equal(interaction.canConfirmQuestion(q,'{"reviewed":[0,0,99]}'),false);
+  assert.equal(interaction.canConfirmQuestion(q,'{"reviewed":[0,1]}'),true);
+  assert.equal(interaction.flashCardReviewProgress(q,'{"reviewed":[0,1]}').reviewed,2);
+  assert.equal(interaction.canConfirmQuestion({type:'ESSAY'},' \n '),false);
+  assert.equal(interaction.canConfirmQuestion({type:'ESSAY'},'First line\nSecond line'),true);
+  const loaded = interaction.normalizeLessonQuestion({...q, options:JSON.stringify(q.options)});
+  assert.equal(loaded.type,'FLASH_CARD');
+  assert.equal(loaded.options.cards[0].front,'Q1');
+  assert.equal(interaction.canConfirmQuestion(loaded,'{"reviewed":[0,1]}'),true);
+  assert.deepEqual(interaction.normalizeLessonQuestion({type:'MCQ',options:'["A","B"]'}).options,['A','B']);
+});
 test('loading an exam retains interactive structures and recognizes legacy coerced MCQs', () => {
   const math = normalizePersistedExamQuestion({type:'MCQ',options:'{"equation":"3x+5=20"}',correctAnswer:'5'});
   assert.equal(math.type,'MATH_EQUATION'); assert.deepEqual(math.options,{equation:'3x+5=20'});

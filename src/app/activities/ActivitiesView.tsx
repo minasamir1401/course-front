@@ -1,4 +1,5 @@
 "use client";
+import {canConfirmQuestion, questionConfirmLabel} from "@/lib/questionInteraction";
 import { studentContentText, studentGradeLabel } from '@/lib/studentLocale';
 import { questionMetadata, metadataLabel } from "@/lib/bilingualMetadata";
 
@@ -408,8 +409,8 @@ export default function ActivitiesView() {
 <footer className={styles.playerFooter}>
                   <div className={styles.activityNav}><button className={styles.secondary} onClick={handlePrevActivity} disabled={!hasPrev}>{language === 'ar' ? <ArrowRight size={15}/> : <ArrowLeft size={15}/>} {language === 'ar' ? 'السابق' : 'Previous'}</button><button className={styles.secondary} onClick={handleNextActivity} disabled={!hasNext}>{language === 'ar' ? 'التالي' : 'Next'} {language === 'ar' ? <ArrowLeft size={15}/> : <ArrowRight size={15}/>}</button></div>
                   <div className={styles.submitActions}><button className={styles.secondary} onClick={closePlayer}>{attemptResult ? (hasNext ? (language === 'ar' ? 'إغلاق' : 'Close') : (language === 'ar' ? 'إنهاء التمارين' : 'Finish Exercises')) : (language === 'ar' ? 'تراجع' : 'Back')}</button>
-                    {attemptResult ? (hasNext && <button className={styles.primary} onClick={()=>{setAttemptResult(null);handleNextActivity();}}>{language === 'ar' ? 'النشاط التالي' : 'Next activity'}<ArrowUpRight size={16}/></button>) : <button className={styles.primary} onClick={()=>submitAnswer()} disabled={(!currentAnswer && activeActivity.type !== 'GEOGEBRA') || isSubmitting || completedLocal.has(activeActivity.id) || hasSavedAttempt(allActivities.find((a:any)=>a.id===activeActivity.id))}>
-                      {isSubmitting ? <><RefreshCw size={15}/>{language === 'ar' ? 'جارٍ التقييم…' : 'Evaluating…'}</> : completedLocal.has(activeActivity.id) || hasSavedAttempt(allActivities.find((a:any)=>a.id===activeActivity.id)) ? (language === 'ar' ? 'تم التقييم مسبقًا' : 'Already Evaluated') : <>{language === 'ar' ? 'تأكيد الإجابة' : 'Confirm Answer'}<CheckCircle2 size={16}/></>}
+                    {attemptResult ? (hasNext && <button className={styles.primary} onClick={()=>{setAttemptResult(null);handleNextActivity();}}>{language === 'ar' ? 'النشاط التالي' : 'Next activity'}<ArrowUpRight size={16}/></button>) : <button className={styles.primary} onClick={()=>submitAnswer()} disabled={(!canConfirmQuestion(activeActivity, currentAnswer, language) && activeActivity.type !== 'GEOGEBRA') || isSubmitting || completedLocal.has(activeActivity.id) || hasSavedAttempt(allActivities.find((a:any)=>a.id===activeActivity.id))}>
+                      {isSubmitting ? <><RefreshCw size={15}/>{activeActivity.type === 'FLASH_CARD' ? (language === 'ar' ? 'جارٍ حفظ المراجعة…' : 'Saving review…') : (language === 'ar' ? 'جارٍ التقييم…' : 'Evaluating…')}</> : completedLocal.has(activeActivity.id) || hasSavedAttempt(allActivities.find((a:any)=>a.id===activeActivity.id)) ? (activeActivity.type === 'FLASH_CARD' ? (language === 'ar' ? 'تمت المراجعة' : 'Already Reviewed') : (language === 'ar' ? 'تم التقييم مسبقًا' : 'Already Evaluated')) : <>{questionConfirmLabel(activeActivity, language)}<CheckCircle2 size={16}/></>}
                     </button>}
                   </div>
                 </footer>

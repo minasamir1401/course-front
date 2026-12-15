@@ -520,6 +520,7 @@ test('LessonSubComponents bilingual grading grades English and Arabic answers ac
   const React = { createElement: () => null };
   const sub = loadTs('../../src/components/LessonSubComponents.tsx', {
     '@/lib/lessonSections': loadTs('../../src/lib/lessonSections.ts'),
+    '@/lib/interactiveQuestionData': loadTs('../../src/lib/interactiveQuestionData.ts'),
     react: React,
     'react-dom': { createPortal: (x) => x },
     'lucide-react': new Proxy({}, { get: () => () => null }),
@@ -527,6 +528,10 @@ test('LessonSubComponents bilingual grading grades English and Arabic answers ac
     '@/components/InteractiveTag': { InteractiveTag: () => null },
     '@/components/AnimatedFeedback': () => null,
   });
+
+  const flash = {type:'QUESTION',label:'FLASH_CARD',options:{cards:[{front:'One',back:'A'},{front:'Two',back:'B'}]}};
+  assert.equal(sub.checkAdvancedCorrect(flash,'{"reviewed":[0]}','en'),false);
+  assert.equal(sub.checkAdvancedCorrect(flash,'{"reviewed":[0,1]}','en'),true);
 
   // MCQ with paired Arabic/English options where only Arabic correctAnswer is stored
   const mcq = {

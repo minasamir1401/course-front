@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import { parseJson, translateText } from "../utils";
 import { flashCards } from "@/lib/interactiveQuestionData";
 import HtmlRenderer from "../../HtmlRenderer";
+import { flashCardReviewProgress } from '@/lib/questionInteraction';
 
 export default function FlashCardRenderer({ question, value, onChange, language }: any) {
   const cards = flashCards(question.options);
@@ -12,6 +13,7 @@ export default function FlashCardRenderer({ question, value, onChange, language 
 
   const index = Math.min(currentIdx, Math.max(0, cards.length - 1));
   const currentCard = cards[index] || { front: "", back: "" };
+  const progress = flashCardReviewProgress({...question, type: 'FLASH_CARD'}, value, language);
 
   const goNext = () => {
     setCurrentIdx(i => Math.min(i + 1, cards.length - 1));
@@ -25,6 +27,12 @@ export default function FlashCardRenderer({ question, value, onChange, language 
   return (
     <div className={`space-y-6 w-full max-w-full ${language === 'ar' ? 'text-right' : 'text-left'}`} dir={language === 'ar' ? 'rtl' : 'ltr'}>
       <h4 className="text-lg font-black text-slate-800 text-center">{translateText(question.title, language)}</h4>
+      <p className="text-sm text-slate-600 text-center">{language === 'ar'
+        ? 'اقلب كل بطاقة لقراءة الوجه الخلفي. لا تحتاج إلى كتابة إجابة.'
+        : 'Flip each card to read the back. No written answer is needed.'}</p>
+      <p role="status" aria-live="polite" className="text-sm font-bold text-center text-indigo-700">
+        {language === 'ar' ? `تمت مراجعة ${progress.reviewed} من ${progress.total} بطاقات` : `${progress.reviewed} of ${progress.total} cards reviewed`}
+      </p>
 
       {/* Card Navigator */}
       {cards.length > 1 && (

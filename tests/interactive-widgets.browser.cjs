@@ -15,14 +15,15 @@ import Flash from ${widget('interactive-question-renderer/renderers','FlashCardR
 import Swipe from ${widget('interactive-question-renderer/renderers','SwipeSortRenderer')};
 import MathEquation from ${widget('interactive-question-renderer/renderers','MathEquationRenderer')};
 import UnifiedRenderer from ${JSON.stringify(path.join(root, 'src/components/InteractiveQuestionRenderer.tsx').replaceAll('\\','/'))};
+import {canConfirmQuestion,questionConfirmLabel} from ${JSON.stringify(path.join(root,'src/lib/questionInteraction.ts').replaceAll('\\','/'))};
 import FlashEditor from ${widget('InteractiveQuestionEditor/editors','FlashCardEditor')};
 import SwipeEditor from ${widget('InteractiveQuestionEditor/editors','SwipeSortEditor')};
 import MathEditor from ${widget('InteractiveQuestionEditor/editors','MathEquationEditor')};
 function App(){const[q,setQ]=useState<any>({type:'FLASH_CARD',options:{front:'Ready',back:'Ready'}});const[value,setValue]=useState('');const[lang,setLang]=useState('en');
 window.setFixture=(question,language,answer='')=>{window.testLanguage=language;setQ(question);setLang(language);setValue(answer)};
 const Renderer=UnifiedRenderer;const Editor={FLASH_CARD:FlashEditor,SWIPE_SORT:SwipeEditor,MATH_EQUATION:MathEditor}[q.type];
-return <><section data-editor><Editor key={q.id+'editor'+lang} question={q} language={lang} updateQuestionData={(options,correctAnswer)=>setQ({...q,options:JSON.stringify(options),correctAnswer:typeof correctAnswer==='string'?correctAnswer:JSON.stringify(correctAnswer)})}/></section>
-<section data-renderer><Renderer key={q.id+lang} question={q} value={value} onChange={setValue} language={lang}/></section><output data-answer>{value}</output><pre data-question>{JSON.stringify(q)}</pre></>}
+return <><section data-editor>{Editor&&<Editor key={q.id+'editor'+lang} question={q} language={lang} updateQuestionData={(options,correctAnswer)=>setQ({...q,options:JSON.stringify(options),correctAnswer:typeof correctAnswer==='string'?correctAnswer:JSON.stringify(correctAnswer)})}/>}</section>
+<section data-renderer><Renderer key={q.id+lang} question={q} value={value} onChange={setValue} language={lang}/></section><button data-confirm disabled={!canConfirmQuestion(q,value,lang)}>{questionConfirmLabel(q,lang)}</button><output data-answer>{value}</output><pre data-question>{JSON.stringify(q)}</pre></>}
 createRoot(document.getElementById('root')).render(<App/>);`);
   const compiled = require('next/dist/compiled/webpack/webpack'); const webpack = compiled.webpack;
   await new Promise((resolve,reject)=>webpack({mode:'development',context:root,entry,output:{path:output,filename:'bundle.js',publicPath:'/'},devtool:false,
@@ -39,10 +40,14 @@ createRoot(document.getElementById('root')).render(<App/>);`);
     for(const lang of ['ar','en']) {
       await set({id:'flash-'+lang,type:'FLASH_CARD',optionsEn:'[]',options:JSON.stringify([{front:'H2O',back:'Water'},{front:'NaCl',back:'Salt'}])},lang);
       const renderer=page.locator('[data-renderer]'), editor=page.locator('[data-editor]');
+      assert.equal(await page.locator('[data-confirm]').innerText(),lang==='ar'?'إنهاء المراجعة':'Finish Review');
+      assert.equal(await page.locator('[data-confirm]').isDisabled(),true);
       await renderer.getByRole('button',{name:/H2O/}).click();await renderer.getByText('Water',{exact:true}).waitFor();
+      assert.equal(await page.locator('[data-confirm]').isDisabled(),true);
       await renderer.getByRole('button',{name:lang==='ar'?'البطاقة التالية':'Next card',exact:true}).click();
       await renderer.getByRole('button',{name:/NaCl/}).click();await renderer.getByText('Salt',{exact:true}).waitFor();
       assert.deepEqual(JSON.parse(await page.locator('[data-answer]').innerText()).reviewed,[0,1]);
+      assert.equal(await page.locator('[data-confirm]').isDisabled(),false);
       await editor.getByRole('button',{name:lang==='ar'?'إضافة بطاقة':'Add card',exact:true}).click();
       assert.equal(await editor.locator('textarea').count(),6);
       await editor.locator('textarea').nth(4).fill('Third');await editor.locator('textarea').nth(5).fill('Answer');
@@ -60,6 +65,15 @@ createRoot(document.getElementById('root')).render(<App/>);`);
       await renderer.getByTitle('إدراج معادلة رياضية (Insert Math Equation)').click();await page.locator('math-field').waitFor();
       console.log('PASS: flash editor/flip/multi-card completion, resumed swipe/click/gesture and math input/dialog in '+lang);
       await page.screenshot({path:path.join(output,'widgets-'+lang+'.png'),fullPage:true});
+      await set({id:'essay-'+lang,type:'ESSAY',text:'Explain your reasoning'},lang);
+      const response=renderer.getByRole('textbox',{name:lang==='ar'?'إجابتك المقالية':'Your essay answer'});
+      assert.equal(await page.locator('[data-confirm]').isDisabled(),true);
+      const essay='First line\nالسطر الثاني <script>window.essayInjected=true</script>';
+      await response.fill(essay);assert.equal(await page.locator('[data-answer]').textContent(),essay);
+      assert.equal(await page.evaluate(()=>window.essayInjected),undefined);
+      assert.equal(await page.locator('[data-confirm]').isDisabled(),false);
+      await set({id:'saved-essay-'+lang,type:'ESSAY'},lang,essay);assert.equal(await response.inputValue(),essay);
+      console.log('PASS: essay multiline input/restoration and flash review confirmation semantics in '+lang);
       await page.reload();await page.waitForFunction(()=>typeof window.setFixture==='function');
     }
     assert.deepEqual(errors,[],'No runtime errors in the actual widgets');

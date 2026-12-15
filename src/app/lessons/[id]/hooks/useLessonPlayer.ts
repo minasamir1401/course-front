@@ -1,5 +1,6 @@
 "use client";
 import { useLessonPersistence } from "@/hooks/useLessonPersistence";
+import { normalizeLessonQuestion } from '@/lib/questionInteraction';
 
 import React, { useState, useEffect, useRef } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
@@ -430,15 +431,9 @@ export function useLessonPlayer() {
         try { assignments = typeof data.assignments === 'string' ? JSON.parse(data.assignments) : (data.assignments || []); } catch (e) { }
         try { attachments = typeof data.attachments === 'string' ? JSON.parse(data.attachments) : (data.attachments || []); } catch (e) { }
 
-        const sanitizedQuestions = Array.isArray(questions) ? questions.map(q => ({
-          ...q,
-          options: Array.isArray(q.options) ? q.options : []
-        })) : [];
+        const sanitizedQuestions = Array.isArray(questions) ? questions.map(normalizeLessonQuestion) : [];
 
-        const sanitizedAssignments = Array.isArray(assignments) ? assignments.map(a => ({
-          ...a,
-          options: Array.isArray(a.options) ? a.options : []
-        })) : [];
+        const sanitizedAssignments = Array.isArray(assignments) ? assignments.map(normalizeLessonQuestion) : [];
 
         const parsedSlides = Array.isArray(slides) && slides.length ? [...slides] : [{ title: t('lesson.lessonIntro'), content: data.summary || t('lesson.welcomeToLesson') }];
         if (data.videoUrl) {

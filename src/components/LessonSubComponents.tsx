@@ -7,6 +7,7 @@ import { InteractiveTag } from "@/components/InteractiveTag";
 import AnimatedFeedback from "@/components/AnimatedFeedback";
 import { createPortal } from "react-dom";
 import { visibleLessonSections } from '@/lib/lessonSections';
+import { flashCardAnswerCorrect } from '@/lib/interactiveQuestionData';
 
 export const normalizeAnswerGlobal = (value: any) => {
   const norm = String(value ?? '').trim().toLowerCase();
@@ -96,6 +97,9 @@ export const isMultiAnswerCorrect = (q: any, studentAnswers: any, language?: str
 
 export const checkAdvancedCorrect = (q: any, ans: any, language?: string) => {
   if (!ans) return false;
+  if (q?.type === 'FLASH_CARD' || (q?.type === 'QUESTION' && q?.label === 'FLASH_CARD')) {
+    return flashCardAnswerCorrect(q, ans);
+  }
 
   if (q?.type === 'MEMORY_GAME') {
     try {
@@ -157,7 +161,7 @@ export const isQuestionLike = (item: any) => {
   // Any block with type='QUESTION' is question-like (regardless of label)
   if (type === 'QUESTION') return true;
   // Legacy direct types
-  const questionTypes = ['MCQ', 'TRUE_FALSE', 'MULTI_SELECT', 'MATCHING', 'DRAG_DROP_FILL',
+  const questionTypes = ['MCQ', 'TRUE_FALSE', 'MULTI_SELECT', 'ESSAY', 'MATCHING', 'DRAG_DROP_FILL',
     'GROUP_SORTING', 'CLOCK', 'MIND_MAP', 'VIDEO_CHECKPOINT', 'NUMBER_LINE', 'SWIPE_SORT',
     'MAZE', 'WORD_SEARCH', 'GEOGEBRA', 'FLASH_CARD', 'MEMORY_GAME', 'WORD_SCRAMBLE',
     'SENTENCE_REORDER', 'MATH_EQUATION', 'SEQUENCE_ORDER', 'CROSSWORD', 'COUNT_OBJECTS',

@@ -1,4 +1,5 @@
 "use client";
+import {canConfirmQuestion, questionConfirmLabel} from "@/lib/questionInteraction";
 import { questionMetadata } from "@/lib/bilingualMetadata";
 import { hasArabicLetters, isDefaultSlideTitle } from "@/lib/slideLanguage";
 import { useSlideKeyboard } from "@/hooks/useSlideKeyboard";
@@ -434,6 +435,7 @@ export default function LessonPlayerPage() {
                   {isQuestionLike(lesson.slides[currentSlideIndex]) && slideAnswers[currentSlideIndex] && !slideSubmitted[currentSlideIndex] && (
                     <div className="flex flex-wrap gap-4 items-center justify-center mt-6">
                       <button
+                        disabled={!canConfirmQuestion(lesson.slides[currentSlideIndex], slideAnswers[currentSlideIndex], language)}
                         onClick={() => {
                           const q = lesson.slides[currentSlideIndex];
                           const qId = q.id ? String(q.id) : String(currentSlideIndex);
@@ -441,9 +443,9 @@ export default function LessonPlayerPage() {
                           submitAnswerProgress(qId, 'slides', ans, q);
                           setSlideSubmitted({ ...slideSubmitted, [currentSlideIndex]: true });
                         }}
-                        className="bg-emerald-600 text-white hover:bg-emerald-700 px-8 py-3 rounded-2xl font-black text-lg shadow-xl shadow-emerald-100 border border-emerald-500/20 shrink-0"
+                        className="bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed px-8 py-3 rounded-2xl font-black text-lg shadow-xl shadow-emerald-100 border border-emerald-500/20 shrink-0"
                       >
-                        {language === 'ar' ? 'تأكيد الإجابة ✓' : 'Confirm Answer ✓'}
+                        {questionConfirmLabel(lesson.slides[currentSlideIndex], language)}
                       </button>
                       {/* HINT bubble next to confirm button */}
                       <ItemSectionsBubbles 
@@ -743,6 +745,7 @@ export default function LessonPlayerPage() {
                         {assignmentAnswers[currentAssignmentIndex] && !assignmentSubmitted[currentAssignmentIndex] && (
                           <div className="flex flex-wrap gap-4 items-center justify-center mt-2 mb-6">
                             <button
+                              disabled={!canConfirmQuestion(lesson.assignments[currentAssignmentIndex], assignmentAnswers[currentAssignmentIndex], language)}
                               onClick={() => {
                                 const q = lesson.assignments[currentAssignmentIndex];
                                 const qId = q.id ? String(q.id) : String(currentAssignmentIndex);
@@ -750,9 +753,9 @@ export default function LessonPlayerPage() {
                                 submitAnswerProgress(qId, 'assignments', ans, q);
                                 setAssignmentSubmitted({ ...assignmentSubmitted, [currentAssignmentIndex]: true });
                               }}
-                              className="bg-emerald-600 text-white hover:bg-emerald-700 px-8 py-3 rounded-2xl font-black text-lg shadow-xl shadow-emerald-100 border border-emerald-500/20 shrink-0"
+                              className="bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed px-8 py-3 rounded-2xl font-black text-lg shadow-xl shadow-emerald-100 border border-emerald-500/20 shrink-0"
                             >
-                              {language === 'ar' ? 'تأكيد الإجابة' : 'Confirm Answer'}
+                              {questionConfirmLabel(lesson.assignments[currentAssignmentIndex], language)}
                             </button>
                             <ItemSectionsBubbles 
                               item={lesson.assignments[currentAssignmentIndex]} 
@@ -1056,6 +1059,7 @@ export default function LessonPlayerPage() {
                         {answers[currentQuestionIndex] && !quizSubmitted[currentQuestionIndex] && (
                           <div className="flex flex-wrap gap-4 items-center justify-center mt-2 mb-6">
                             <button
+                              disabled={!canConfirmQuestion(lesson.questions[currentQuestionIndex], answers[currentQuestionIndex], language)}
                               onClick={() => {
                                 const q = lesson.questions[currentQuestionIndex];
                                 const qId = q.id ? String(q.id) : String(currentQuestionIndex);
@@ -1063,9 +1067,9 @@ export default function LessonPlayerPage() {
                                 submitAnswerProgress(qId, 'questions', ans, q);
                                 setQuizSubmitted({ ...quizSubmitted, [currentQuestionIndex]: true });
                               }}
-                              className="bg-emerald-600 text-white hover:bg-emerald-700 px-8 py-3 rounded-2xl font-black text-lg shadow-xl shadow-emerald-100 border border-emerald-500/20 shrink-0"
+                              className="bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed px-8 py-3 rounded-2xl font-black text-lg shadow-xl shadow-emerald-100 border border-emerald-500/20 shrink-0"
                             >
-                              {language === 'ar' ? 'تأكيد الإجابة' : 'Confirm Answer'}
+                              {questionConfirmLabel(lesson.questions[currentQuestionIndex], language)}
                             </button>
                             <ItemSectionsBubbles 
                               item={lesson.questions[currentQuestionIndex]} 

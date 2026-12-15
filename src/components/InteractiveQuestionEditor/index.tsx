@@ -27,6 +27,7 @@ import CrosswordEditor from "./editors/CrosswordEditor";
 import CountObjectsEditor from "./editors/CountObjectsEditor";
 import ImageLabelEditor from "./editors/ImageLabelEditor";
 import ColorMatchEditor from "./editors/ColorMatchEditor";
+import EssayEditor from "./editors/EssayEditor";
 
 export default function InteractiveQuestionEditor({ question, onChange, language }: EditorProps) {
   const isEn = language === 'en';
@@ -72,6 +73,8 @@ export default function InteractiveQuestionEditor({ question, onChange, language
 
   const renderEditor = () => {
     switch (question.type) {
+      case "ESSAY":
+        return <EssayEditor question={effectiveQuestion} updateQuestionData={updateQuestionData} language={language} />;
       case "MCQ":
         return <McqEditor question={effectiveQuestion} updateQuestionData={updateQuestionData} language={language} />;
       case "TRUE_FALSE":
