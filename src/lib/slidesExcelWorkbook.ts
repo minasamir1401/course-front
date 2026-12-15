@@ -272,7 +272,7 @@ export function parseInteractiveFromExcel(
         };
       });
     return {
-      options: JSON.stringify(cards),
+      options: JSON.stringify({ cards }),
       correctAnswer: correctText || '',
     };
   }
@@ -293,7 +293,12 @@ export function parseInteractiveFromExcel(
     };
   }
 
-  if (['SEQUENCE_ORDER', 'SENTENCE_REORDER', 'WORD_SCRAMBLE', 'SWIPE_SORT', 'NUMBER_LINE', 'MATH_EQUATION'].includes(upperKind)) {
+  if (upperKind === 'MATH_EQUATION') return {options: JSON.stringify({equation: trimmedCell || optionsList[0] || ''}), correctAnswer: correctText};
+  if (upperKind === 'SWIPE_SORT') {
+    const items = optionsList.length ? optionsList : trimmedCell.split(/\||\r?\n|[,،]/).map(value => value.trim()).filter(Boolean);
+    return {options: JSON.stringify({leftGroup: 'Left', rightGroup: 'Right', items}), correctAnswer: correctText || '{}'};
+  }
+  if (['SEQUENCE_ORDER', 'SENTENCE_REORDER', 'WORD_SCRAMBLE', 'NUMBER_LINE'].includes(upperKind)) {
     const choices = optionsList.length
       ? optionsList
       : trimmedCell

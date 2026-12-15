@@ -1,47 +1,23 @@
 "use client";
-import React, { useState, useEffect } from "react";
-import { Plus, Trash2, HelpCircle, Sparkles, Info, X } from 'lucide-react';
-import GeoGebraWidget from "../../GeoGebraWidget";
-import MathInput from "../../MathInput";
-import { getOptionLetter } from "@/lib/utils";
-import { parseJson } from "../utils";
+import React from 'react';
+import { flashCards } from '@/lib/interactiveQuestionData';
 
-export default function FlashCardEditor({ question, updateQuestionData, language }: { question: any; updateQuestionData: any; language: string }) {
-  const opts = parseJson(question.options, { front: "", back: "" });
-
-  const handleChange = (field: "front" | "back", val: string) => {
-    const nextOpts = { ...opts, [field]: val };
-    updateQuestionData(nextOpts, nextOpts.back);
-  };
-
-  return (
-    <div className={`space-y-4 ${language === 'ar' ? 'text-right' : 'text-left'} w-full max-w-full overflow-hidden`} dir={language === 'ar' ? 'rtl' : 'ltr'}>
-      <h5 className="text-xs font-black text-slate-500 uppercase tracking-widest">محرر البطاقات التعليمية (Flash Card):</h5>
-      <div className="space-y-3">
-        <div className="flex flex-col gap-1">
-          <span className="text-[10px] font-black text-slate-400">الوجه الأمامي (السؤال):</span>
-          <textarea
-            rows={2}
-            className="w-full bg-white border border-slate-200 rounded-xl p-3 text-xs font-bold text-right"
-            value={opts.front || ""}
-            onChange={(e) => handleChange("front", e.target.value)}
-            placeholder="مثال: ما هو ناتج 6 ضرب 7؟"
-          />
-        </div>
-        <div className="flex flex-col gap-1">
-          <span className="text-[10px] font-black text-slate-400">الوجه الخلفي (الحل):</span>
-          <textarea
-            rows={2}
-            className="w-full bg-white border border-slate-200 rounded-xl p-3 text-xs font-bold text-right"
-            value={opts.back || ""}
-            onChange={(e) => handleChange("back", e.target.value)}
-            placeholder="مثال: 42"
-          />
-        </div>
-      </div>
-    </div>
-  );
+export default function FlashCardEditor({ question, updateQuestionData, language }: any) {
+  const saved = flashCards(question.options);
+  const cards = saved.length ? saved : [{front: '', back: ''}];
+  const save = (next: typeof cards) => updateQuestionData({cards: next}, next.length === 1 ? next[0].back : '');
+  return <div className="space-y-4 w-full" dir={language === 'ar' ? 'rtl' : 'ltr'}>
+    {cards.map((card, index) => <fieldset key={index} className="border border-slate-200 rounded-xl p-3 space-y-3">
+      <legend>{language === 'ar' ? 'بطاقة' : 'Card'} {index + 1}</legend>
+      {(['front', 'back'] as const).map(side => <label key={side} className="block text-sm font-bold">
+        {side === 'front' ? (language === 'ar' ? 'الوجه الأمامي (السؤال)' : 'Front (question)') : (language === 'ar' ? 'الوجه الخلفي (الحل)' : 'Back (answer)')}
+        <textarea rows={2} className="w-full border border-slate-200 rounded-xl p-3" value={card[side] || ''}
+          onChange={event => save(cards.map((entry, i) => i === index ? {...entry, [side]: event.target.value} : entry))}/>
+      </label>)}
+      {cards.length > 1 && <button type="button" onClick={() => save(cards.filter((_, i) => i !== index))}>{language === 'ar' ? 'حذف البطاقة' : 'Remove card'}</button>}
+    </fieldset>)}
+    <button type="button" className="rounded-xl px-4 py-2 bg-indigo-600 text-white font-bold" onClick={() => save([...cards, {front: '', back: ''}])}>
+      {language === 'ar' ? 'إضافة بطاقة' : 'Add card'}
+    </button>
+  </div>;
 }
-
-// -------------------------------------------------------------
-// 🧠 16. MEMORY_GAME (لعبة الذاكرة)

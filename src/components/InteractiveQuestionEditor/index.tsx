@@ -1,5 +1,6 @@
 "use client";
 import React from "react";
+import { usableInteractiveOptions } from '@/lib/interactiveQuestionData';
 import { EditorProps } from "./utils";
 import { GameGuide } from "./GameGuide";
 import McqEditor from "./editors/McqEditor";
@@ -30,9 +31,7 @@ import ColorMatchEditor from "./editors/ColorMatchEditor";
 export default function InteractiveQuestionEditor({ question, onChange, language }: EditorProps) {
   const isEn = language === 'en';
 
-  const hasEnOptions = typeof question.optionsEn === 'string'
-    ? question.optionsEn.trim().length > 0
-    : (question.optionsEn !== undefined && question.optionsEn !== null);
+  const hasEnOptions = usableInteractiveOptions(question.optionsEn, question.type);
 
   const activeOptions = isEn
     ? (hasEnOptions ? question.optionsEn : question.options)

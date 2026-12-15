@@ -1,23 +1,25 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useRef } from "react";
 import { parseJson, translateText } from "../utils";
+import { swipeSortOptions } from "@/lib/interactiveQuestionData";
 
 export default function SwipeSortRenderer({ question, value, onChange, language }: any) {
-  const opts = parseJson(question.options, { leftGroup: "Left Group", rightGroup: "Right Group", items: [] });
+  const opts = swipeSortOptions(question.options);
   const leftGroup = opts.leftGroup || "Left";
   const rightGroup = opts.rightGroup || "Right";
   const items = Array.isArray(opts?.items) ? opts.items : [];
   const swipeState = parseJson(value, {});
 
-  const [currentIndex, setCurrentIndex] = useState(0);
+  const pointerStart = useRef<number | null>(null);
+  const unanswered = items.findIndex((item: string) => !Object.prototype.hasOwnProperty.call(swipeState, item));
+  const currentIndex = unanswered < 0 ? items.length : unanswered;
 
   const handleSwipe = (direction: "left" | "right") => {
     if (currentIndex >= items.length) return;
     const cardText = items[currentIndex];
     const newState = { ...swipeState, [cardText]: direction };
     onChange(JSON.stringify(newState));
-    setCurrentIndex((prev) => prev + 1);
   };
 
   const hasMore = currentIndex < items.length;
@@ -26,7 +28,9 @@ export default function SwipeSortRenderer({ question, value, onChange, language 
     <div className={`space-y-6 w-full max-w-full ${language === 'ar' ? 'text-right' : 'text-left'}`} dir={language === 'ar' ? 'rtl' : 'ltr'}>
       {hasMore ? (
         <div className="flex flex-col items-center gap-6">
-          <div className="w-72 h-56 rounded-3xl border-2 border-slate-200 bg-white p-6 shadow-xl flex flex-col justify-between items-center text-center animate-gravity">
+          <div onPointerDown={event => { if (!(event.target as HTMLElement).closest('button')) pointerStart.current = event.clientX; }}
+            onPointerUp={event => { const start = pointerStart.current; pointerStart.current = null; if (start !== null && Math.abs(event.clientX - start) > 50) handleSwipe(event.clientX < start ? 'left' : 'right'); }}
+            onPointerCancel={() => { pointerStart.current = null; }} style={{touchAction: 'pan-y'}} className="w-72 max-w-full min-h-56 rounded-3xl border-2 border-slate-200 bg-white p-6 shadow-xl flex flex-col justify-between items-center text-center animate-gravity">
             <span className="text-xs font-black text-slate-400">
               {language === "ar" ? `بطاقة رقم ${currentIndex + 1} / ${items.length}` : `Card ${currentIndex + 1} / ${items.length}`}
             </span>

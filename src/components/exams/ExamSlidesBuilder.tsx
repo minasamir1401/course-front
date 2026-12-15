@@ -716,7 +716,6 @@ export const ExamSlidesBuilder = (props: any) => {
                         <InteractiveQuestionEditor
                           question={{
                             ...block,
-                            options: slideLang === 'en' && block.optionsEn && block.optionsEn.length > 0 ? block.optionsEn : block.options,
                             type: block.label || 'MCQ'
                           }}
                           onChange={(updatedQ: any) => {
@@ -724,9 +723,10 @@ export const ExamSlidesBuilder = (props: any) => {
                               const arOptsStr = typeof block.options === 'string' ? block.options : JSON.stringify(block.options || '');
                               const keepAr = hasArabicLetters(arOptsStr) || getAutoTranslateEnabled();
                               patchBlock(sIdx, block, {
-                                optionsEn: updatedQ.options,
-                                correctAnswerEn: updatedQ.correctAnswer,
-                                ...(!keepAr ? { options: updatedQ.options, correctAnswer: updatedQ.correctAnswer } : {}),
+                                editorLanguage: slideLang,
+                                optionsEn: updatedQ.optionsEn ?? updatedQ.options,
+                                correctAnswerEn: updatedQ.correctAnswerEn ?? updatedQ.correctAnswer,
+                                ...(!keepAr ? { options: updatedQ.optionsEn ?? updatedQ.options, correctAnswer: updatedQ.correctAnswerEn ?? updatedQ.correctAnswer } : {}),
                               });
                             } else {
                               patchBlock(sIdx, block, {

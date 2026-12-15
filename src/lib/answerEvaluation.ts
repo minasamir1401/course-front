@@ -1,3 +1,4 @@
+import { flashCardAnswerCorrect, mathAnswersEqual, swipeSortAnswerCorrect } from './interactiveQuestionData';
 // Shared answer evaluation logic for frontend previews
 
 export const parseStringArray = (val: any): string[] => {
@@ -295,6 +296,7 @@ export function resolveSingleCorrectOptionIndex(question: any, preferEn: boolean
 
 export const isAnswerCorrect = (question: any, selectedAnswer: any): boolean => {
   if (!selectedAnswer && selectedAnswer !== 0) return false;
+  if (question?.type === 'QUESTION' && question.label) question = { ...question, type: question.label };
 
   if (['TEXT', 'EXPLANATION', 'VIDEO', 'IMAGE', 'CONTENT'].includes(question.type) || ['TEXT', 'EXPLANATION', 'VIDEO', 'IMAGE', 'CONTENT'].includes(question.label)) {
     return true;
@@ -356,8 +358,14 @@ export const isAnswerCorrect = (question: any, selectedAnswer: any): boolean => 
     } catch { return false; }
   }
 
+  if (question.type === 'SWIPE_SORT') return swipeSortAnswerCorrect(question, selectedAnswer);
+
   if (question.type === 'FLASH_CARD') {
-    return cleanStr(studentParsed) === cleanStr(correctParsed);
+    return flashCardAnswerCorrect(question, selectedAnswer);
+  }
+
+  if (question.type === 'MATH_EQUATION') {
+    return mathAnswersEqual(selectedAnswer, question.correctAnswer) || mathAnswersEqual(selectedAnswer, question.correctAnswerEn);
   }
 
   if (question.type === 'WORD_SEARCH') {

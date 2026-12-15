@@ -4,10 +4,10 @@ import { Plus, Trash2, HelpCircle, Sparkles, Info, X } from 'lucide-react';
 import GeoGebraWidget from "../../GeoGebraWidget";
 import MathInput from "../../MathInput";
 import { getOptionLetter } from "@/lib/utils";
-import { parseJson } from "../utils";
+import { interactiveOptions, mathEquation } from "@/lib/interactiveQuestionData";
 
 export default function MathEquationEditor({ question, updateQuestionData, language }: { question: any; updateQuestionData: any; language: string }) {
-  const opts = parseJson(question.options, { equation: "" });
+  const opts = { ...interactiveOptions(question.options), equation: mathEquation(question.options, language) };
   const correctVal = question.correctAnswer || "";
 
   return (

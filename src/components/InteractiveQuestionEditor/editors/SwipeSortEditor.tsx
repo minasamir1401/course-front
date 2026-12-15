@@ -5,14 +5,15 @@ import GeoGebraWidget from "../../GeoGebraWidget";
 import MathInput from "../../MathInput";
 import { getOptionLetter } from "@/lib/utils";
 import { parseJson } from "../utils";
+import { swipeSortOptions } from "@/lib/interactiveQuestionData";
 
 export default function SwipeSortEditor({ question, updateQuestionData, language }: { question: any; updateQuestionData: any; language: string }) {
-  const opts = parseJson(question.options, { leftGroup: "Left Group", rightGroup: "Right Group", items: [] });
+  const opts = swipeSortOptions(question.options);
   const items = Array.isArray(opts?.items) ? opts.items : [];
   const correctMap = parseJson(question.correctAnswer, {});
 
-  const [leftGroup, setLeftGroup] = useState(opts.leftGroup || "Left Group");
-  const [rightGroup, setRightGroup] = useState(opts.rightGroup || "Right Group");
+  const leftGroup = opts.leftGroup;
+  const rightGroup = opts.rightGroup;
   const [cardText, setCardText] = useState("");
   const [cardDirection, setCardDirection] = useState<"left" | "right">("left");
 
@@ -49,7 +50,6 @@ export default function SwipeSortEditor({ question, updateQuestionData, language
             className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold"
             value={leftGroup}
             onChange={(e) => {
-              setLeftGroup(e.target.value);
               saveChanges(e.target.value, rightGroup, items, correctMap);
             }}
           />
@@ -61,7 +61,6 @@ export default function SwipeSortEditor({ question, updateQuestionData, language
             className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold"
             value={rightGroup}
             onChange={(e) => {
-              setRightGroup(e.target.value);
               saveChanges(leftGroup, e.target.value, items, correctMap);
             }}
           />
@@ -98,6 +97,14 @@ export default function SwipeSortEditor({ question, updateQuestionData, language
 
       {items.length > 0 && (
         <div className="space-y-3 pt-3 border-t border-slate-100 max-h-60 overflow-y-auto">
+          {items.map((item: string) => <label key={`direction-${item}`} className="flex flex-wrap gap-2 items-center text-sm">
+            <span>{item}</span>
+            <select aria-label={`${language === 'ar' ? 'تصنيف' : 'Category for'} ${item}`} value={correctMap[item] || ''}
+              onChange={event => saveChanges(leftGroup, rightGroup, items, {...correctMap, [item]: event.target.value})}>
+              <option value="">{language === 'ar' ? 'اختر التصنيف الصحيح' : 'Choose the correct category'}</option>
+              <option value="left">{leftGroup}</option><option value="right">{rightGroup}</option>
+            </select>
+          </label>)}
           <h6 className="text-[10px] font-black text-slate-400 uppercase tracking-widest">البطاقات المضافة وتصنيفاتها:</h6>
           <div className="flex flex-col gap-3">
             <div className="bg-slate-50/50 p-3 rounded-xl border border-slate-150 space-y-2">

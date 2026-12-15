@@ -3,11 +3,10 @@
 import React from "react";
 import HtmlRenderer from "../../HtmlRenderer";
 import MathInput from "../../MathInput";
-import { parseJson, translateText } from "../utils";
+import { mathEquation } from "@/lib/interactiveQuestionData";
 
 export default function MathEquationRenderer({ question, value, onChange, language }: any) {
-  const opts = parseJson(question.options, { equation: "" });
-  const equation = translateText(opts.equation, language);
+  const equation = mathEquation(question.options, language);
 
   return (
     <div className={`space-y-6 w-full max-w-full ${language === 'ar' ? 'text-right' : 'text-left'}`} dir={language === 'ar' ? 'rtl' : 'ltr'}>

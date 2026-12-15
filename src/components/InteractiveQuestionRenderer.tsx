@@ -2,6 +2,7 @@
 
 import React, { useRef } from "react";
 import dynamic from "next/dynamic";
+import { usableInteractiveOptions } from '@/lib/interactiveQuestionData';
 
 import McqRenderer from "./interactive-question-renderer/renderers/McqRenderer";
 import TrueFalseRenderer from "./interactive-question-renderer/renderers/TrueFalseRenderer";
@@ -47,7 +48,7 @@ export default function InteractiveQuestionRenderer({ question, value, onChange,
         title: question?.titleEn || question?.title,
         text: question?.questionTextEn || question?.textEn || question?.questionText || question?.text,
         questionText: question?.questionTextEn || question?.textEn || question?.questionText || question?.text,
-        options: question?.optionsEn || question?.options,
+        options: usableInteractiveOptions(question?.optionsEn, question.type === 'QUESTION' ? question.label : question.type) ? question.optionsEn : question.options,
         correctAnswer: question?.correctAnswerEn || question?.correctAnswer,
         explanation: question?.explanationEn || question?.explanation,
         hint: question?.hintEn || question?.hint,
@@ -58,10 +59,7 @@ export default function InteractiveQuestionRenderer({ question, value, onChange,
     // Arabic: if AR options are empty, fall back to EN options (e.g. electron configs stored only in optionsEn)
     const arOpts = question?.options;
     const enOpts = question?.optionsEn;
-    const arOptsEmpty =
-      !arOpts ||
-      (Array.isArray(arOpts) && arOpts.filter(Boolean).length === 0) ||
-      (typeof arOpts === 'string' && arOpts.trim().length === 0);
+    const arOptsEmpty = !usableInteractiveOptions(arOpts, question.type === 'QUESTION' ? question.label : question.type);
     return {
       ...question,
       options: arOptsEmpty ? (enOpts ?? arOpts) : arOpts,

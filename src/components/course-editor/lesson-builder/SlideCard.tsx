@@ -664,7 +664,6 @@ export const SlideCard: React.FC<SlideCardProps> = React.memo(({
                   <InteractiveQuestionEditor
                     question={{
                       ...block,
-                      options: slideLang === 'en' && block.optionsEn && block.optionsEn.length > 0 ? block.optionsEn : block.options,
                       type: block.label || 'MCQ'
                     }}
                     onChange={(updatedQ: any) => {
@@ -678,11 +677,12 @@ export const SlideCard: React.FC<SlideCardProps> = React.memo(({
                           const keepExistingAr = hasArabicLetters(arOptsStr) || getAutoTranslateEnabled();
                           newSlides[resolvedIndex] = {
                             ...currentSlide,
-                            optionsEn: updatedQ.options,
-                            correctAnswerEn: updatedQ.correctAnswer,
+                            editorLanguage: slideLang,
+                            optionsEn: updatedQ.optionsEn ?? updatedQ.options,
+                            correctAnswerEn: updatedQ.correctAnswerEn ?? updatedQ.correctAnswer,
                             ...(!keepExistingAr ? {
-                              options: updatedQ.options,
-                              correctAnswer: updatedQ.correctAnswer,
+                              options: updatedQ.optionsEn ?? updatedQ.options,
+                              correctAnswer: updatedQ.correctAnswerEn ?? updatedQ.correctAnswer,
                             } : {}),
                           };
                         } else {
