@@ -211,7 +211,7 @@ export function useLessonBlocks(setCurrentLesson: (lesson: any) => void) {
       const pair = localizedSlideEdit(String(currentSection.content || ''), String(currentSection.contentEn || ''), content, field === 'contentEn' ? 'en' : 'ar', getAutoTranslateEnabled());
       const updatedSection = { ...currentSection, content: pair.ar, contentEn: pair.en };
       sections[resolvedSectionIndex] = updatedSection;
-      newSlides[resolvedBlockIndex] = { ...block, sections };
+      newSlides[resolvedBlockIndex] = { ...block, sections, editorLanguage: field === 'contentEn' ? 'en' : 'ar' };
       return { ...prev, [source]: newSlides };
     });
   }, [setCurrentLesson]);

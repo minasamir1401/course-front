@@ -2,7 +2,8 @@
 import { translateMetadataFields } from "@/lib/questionMetadataTranslation";
 
 import SlideKeyboardRegion from "@/components/SlideKeyboardRegion";
-import React, { useState, useMemo, useRef } from "react";
+import React, { useState, useMemo, useRef, useLayoutEffect } from "react";
+import { ensureSlideIdentities } from "@/lib/slideIdentity";
 import { Plus, Upload, Download, Layout, Copy } from "lucide-react";
 import { useLessonBlocks } from "./useLessonBlocks";
 import { getSectionStylePresets } from "./constants";
@@ -93,6 +94,13 @@ export const LessonSlidesBuilder: React.FC<LessonSlidesBuilderProps> = ({
   } = useLessonBlocks(setCurrentLesson);
 
   const list = currentLesson?.[source] || [];
+
+  useLayoutEffect(() => {
+    const identified = ensureSlideIdentities(currentLesson, source);
+    if (identified !== currentLesson) {
+      setCurrentLesson((latest: any) => latest === currentLesson ? identified : ensureSlideIdentities(latest, source));
+    }
+  }, [currentLesson, source, setCurrentLesson]);
 
   const isSlideExpanded = (block: any, sIdx: number) => {
     const key = block?.id ?? sIdx;

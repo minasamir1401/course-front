@@ -135,12 +135,12 @@ export const SlideCard: React.FC<SlideCardProps> = React.memo(({
 
   const handleTitleChange = (val: string) => {
     const pair = localizedSlideEdit(String(block.title || ''), String(block.titleEn || ''), val, slideLang, getAutoTranslateEnabled(), false);
-    updateBlockFields(source, sIdx, { title: pair.ar, titleEn: pair.en }, block);
+    updateBlockFields(source, sIdx, { title: pair.ar, titleEn: pair.en, editorLanguage: slideLang }, block);
   };
 
   const handleContentChange = (val: string) => {
     const pair = localizedSlideEdit(String(block.content || block.text || ''), String(block.contentEn || block.textEn || ''), val, slideLang, getAutoTranslateEnabled());
-    updateBlockFields(source, sIdx, { content: pair.ar, text: pair.ar, contentEn: pair.en, textEn: pair.en }, block);
+    updateBlockFields(source, sIdx, { content: pair.ar, text: pair.ar, contentEn: pair.en, textEn: pair.en, editorLanguage: slideLang }, block);
   };
 
   return (

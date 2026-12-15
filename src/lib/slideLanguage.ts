@@ -43,6 +43,8 @@ function stringifyOptionsText(options: unknown): string {
 export function detectSlideLanguage(block: any, uiLanguage = 'ar'): 'ar' | 'en' {
   const fallback: 'ar' | 'en' = uiLanguage === 'en' ? 'en' : 'ar';
   if (!block) return fallback;
+  // Reopen the authored version instead of inferring a different tab from its text.
+  if (block.editorLanguage === 'ar' || block.editorLanguage === 'en') return block.editorLanguage;
 
   const body = cleanVisibleText(block.content || block.text || '');
   const bodyEn = cleanVisibleText(block.contentEn || block.textEn || '');

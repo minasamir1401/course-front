@@ -1,7 +1,6 @@
 // @ts-nocheck
-import { syncRichTextFormatting } from '@/lib/bilingualRichText';
+import { localizedSlideEdit } from '@/lib/localizedSlideEdit';
 import { getAutoTranslateEnabled } from '@/lib/autoTranslatePreference';
-import { hasArabicLetters } from '@/lib/slideLanguage';
 
 export const useExamLessonBuilder = (props: any) => {
   const { setCurrentModule, showToast, language } = props;
@@ -152,21 +151,11 @@ export const useExamLessonBuilder = (props: any) => {
       if (resolvedIdx < 0 || !sections[resolvedIdx]) return prev;
 
       const curSec = sections[resolvedIdx];
-      const prevVal = String(curSec[field] || '');
-      const updatedSec = { ...curSec, [field]: content };
-      if (field === 'contentEn') {
-        const curAr = String(curSec.content || '');
-        if (curAr && hasArabicLetters(curAr)) {
-          updatedSec.content = syncRichTextFormatting(prevVal, content, curAr);
-        } else if (!getAutoTranslateEnabled() && (!curAr || (!hasArabicLetters(curAr) && curAr === prevVal))) {
-          updatedSec.content = content;
-        }
-      } else if (field === 'content' && curSec.contentEn) {
-        updatedSec.contentEn = syncRichTextFormatting(prevVal, content, String(curSec.contentEn));
-      }
+      const pair = localizedSlideEdit(String(curSec.content || ''), String(curSec.contentEn || ''), content, field === 'contentEn' ? 'en' : 'ar', getAutoTranslateEnabled());
+      const updatedSec = { ...curSec, content: pair.ar, contentEn: pair.en };
 
       sections[resolvedIdx] = updatedSec;
-      newSlides[resolvedBlockIndex] = { ...block, sections };
+      newSlides[resolvedBlockIndex] = { ...block, sections, editorLanguage: field === 'contentEn' ? 'en' : 'ar' };
       return { ...prev, [source]: newSlides };
     });
   };

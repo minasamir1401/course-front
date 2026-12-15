@@ -1,7 +1,8 @@
 // @ts-nocheck
 "use client";
 
-import React, { useRef, useState } from 'react';
+import React, { useLayoutEffect, useRef, useState } from 'react';
+import { ensureSlideIdentities } from '@/lib/slideIdentity';
 import BilingualMetadataEditor from '@/components/BilingualMetadataEditor';
 import SlideKeyboardRegion from '@/components/SlideKeyboardRegion';
 import { ChevronUp, ChevronDown, CheckCircle2, Trash2, Plus, FileText, Layout, Globe, Languages, Loader2, Sparkles } from 'lucide-react';
@@ -12,7 +13,7 @@ import MathInput from '@/components/MathInput';
 import InteractiveQuestionEditor from '@/components/InteractiveQuestionEditor';
 import AutoTranslateToggle, { useAutoTranslatePreference } from '@/components/AutoTranslateToggle';
 import { useNotification } from '@/context/NotificationContext';
-import { syncRichTextFormatting } from '@/lib/bilingualRichText';
+import { localizedSlideEdit } from '@/lib/localizedSlideEdit';
 import { getAutoTranslateEnabled } from '@/lib/autoTranslatePreference';
 import { detectSlideLanguage, hasArabicLetters, isDefaultSlideTitle, isEnglishOnlyText } from '@/lib/slideLanguage';
 import { mergeSafeTranslatedSlidePatch, slideNeedsTabAutoTranslate, translateSingleSlideItem } from '@/lib/manualAutoTranslate';
@@ -48,6 +49,12 @@ export const ExamSlidesBuilder = (props: any) => {
   const translatingKeysRef = useRef<Set<string | number>>(new Set());
 
   const list = currentModule?.[source] || [];
+  useLayoutEffect(() => {
+    const identified = ensureSlideIdentities(currentModule, source);
+    if (identified !== currentModule) {
+      setCurrentModule((latest: any) => latest === currentModule ? identified : ensureSlideIdentities(latest, source));
+    }
+  }, [currentModule, source, setCurrentModule]);
   const listRef = useRef<any[]>(list);
   listRef.current = list;
 
@@ -205,45 +212,13 @@ export const ExamSlidesBuilder = (props: any) => {
             : (block.contentEn ? (block.content || block.text || '') : (hasArabicLetters(block.content || block.text) ? (block.content || block.text || '') : ''));
 
           const handleTitleChange = (val: string) => {
-            if (slideLang === 'en') {
-              const updates: Record<string, any> = { titleEn: val };
-              if (!getAutoTranslateEnabled() && (!block.title || (!hasArabicLetters(block.title) && block.title === (block.titleEn || '')))) {
-                updates.title = val;
-              }
-              patchBlock(sIdx, block, updates);
-            } else {
-              updateBlock(source, sIdx, 'title', val, block);
-            }
+            const pair = localizedSlideEdit(String(block.title || ''), String(block.titleEn || ''), val, slideLang, getAutoTranslateEnabled(), false);
+            patchBlock(sIdx, block, { title: pair.ar, titleEn: pair.en, editorLanguage: slideLang });
           };
 
           const handleContentChange = (val: string) => {
-            if (slideLang === 'en') {
-              const prevEn = String(block.contentEn || block.textEn || '');
-              const curAr = String(block.content || block.text || '');
-              const updates: Record<string, any> = { contentEn: val, textEn: val };
-              if (curAr && hasArabicLetters(curAr)) {
-                const synced = syncRichTextFormatting(prevEn, val, curAr);
-                if (synced !== curAr) {
-                  updates.content = synced;
-                  updates.text = synced;
-                }
-              } else if (!getAutoTranslateEnabled() && (!curAr || (!hasArabicLetters(curAr) && curAr === prevEn))) {
-                updates.content = val;
-                updates.text = val;
-              }
-              patchBlock(sIdx, block, updates);
-            } else {
-              const prevAr = String(block.content || block.text || '');
-              const updates: Record<string, any> = { content: val, text: val };
-              if (block.contentEn) {
-                const syncedEn = syncRichTextFormatting(prevAr, val, String(block.contentEn));
-                if (syncedEn !== block.contentEn) {
-                  updates.contentEn = syncedEn;
-                  updates.textEn = syncedEn;
-                }
-              }
-              patchBlock(sIdx, block, updates);
-            }
+            const pair = localizedSlideEdit(String(block.content || block.text || ''), String(block.contentEn || block.textEn || ''), val, slideLang, getAutoTranslateEnabled());
+            patchBlock(sIdx, block, { content: pair.ar, text: pair.ar, contentEn: pair.en, textEn: pair.en, editorLanguage: slideLang });
           };
 
           const availableImages = extractImageUrls([
