@@ -8,6 +8,16 @@ require.extensions['.ts'] = (module, filename) => {
 const data = require('../../src/lib/interactiveQuestionData.ts');
 const {isAnswerCorrect} = require('../../src/lib/answerEvaluation.ts');
 const {parseInteractiveFromExcel} = require('../../src/lib/slidesExcelWorkbook.ts');
+const {normalizePersistedExamQuestion} = require('../../src/lib/persistedExamQuestion.ts');
+test('loading an exam retains interactive structures and recognizes legacy coerced MCQs', () => {
+  const math = normalizePersistedExamQuestion({type:'MCQ',options:'{"equation":"3x+5=20"}',correctAnswer:'5'});
+  assert.equal(math.type,'MATH_EQUATION'); assert.deepEqual(math.options,{equation:'3x+5=20'});
+  const swipe = normalizePersistedExamQuestion({type:'MCQ',options:{leftGroup:'L',rightGroup:'R',items:['A','B']}});
+  assert.equal(swipe.type,'SWIPE_SORT'); assert.deepEqual(swipe.options.items,['A','B']);
+  const flash = normalizePersistedExamQuestion({type:'FLASH_CARD',options:'[{"front":"Q","back":"A"}]'});
+  assert.equal(flash.options[0].front,'Q');
+  assert.equal(data.interactiveQuestionType({type:'MCQ',options:['A','B']}),'MCQ');
+});
 test('Flash cards imported from Excel remain visible and require reviewing all cards', () => {
   const imported = parseInteractiveFromExcel('FLASH_CARD', 'H2O = Water | NaCl = Salt', [], '');
   assert.equal(data.flashCards(imported.options).length, 2);

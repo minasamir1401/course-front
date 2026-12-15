@@ -2,6 +2,8 @@
 import { normalizeQuestionOptions } from './questionOptions.ts';
 // @ts-ignore Node's strip-types runner needs the explicit extension.
 import { resolveSingleCorrectOptionIndex } from './answerEvaluation.ts';
+// @ts-ignore Node's strip-types runner needs the explicit extension.
+import { interactiveOptions, interactiveQuestionType, usesChoiceList } from './interactiveQuestionData.ts';
 
 function readQuestionSections(explanation: unknown, existingSections?: unknown): any[] {
   if (Array.isArray(existingSections) && existingSections.length > 0) {
@@ -137,11 +139,13 @@ function repairCollidedBilingualOptions(question: Record<string, any>) {
 export function normalizePersistedExamQuestion<T extends Record<string, unknown>>(question: T) {
   const sections = normalizeQuestionSections(question.explanation, (question as any).sections, question.explanationEn);
   const qAny = question as any;
+  const type = interactiveQuestionType(question);
   const normalized = {
     ...question,
+    type,
     textEn: qAny.textEn || '',
-    options: normalizeQuestionOptions(question.options, []),
-    optionsEn: qAny.optionsEn ? normalizeQuestionOptions(qAny.optionsEn, []) : [],
+    options: usesChoiceList(type) ? normalizeQuestionOptions(question.options, []) : interactiveOptions(question.options),
+    optionsEn: qAny.optionsEn ? (usesChoiceList(type) ? normalizeQuestionOptions(qAny.optionsEn, []) : interactiveOptions(qAny.optionsEn)) : [],
     explanationEn: qAny.explanationEn || '',
     hint: qAny.hint || '',
     hintEn: qAny.hintEn || '',

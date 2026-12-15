@@ -3,6 +3,25 @@ export function interactiveOptions(value: any): any {
   try { const parsed = JSON.parse(value); return parsed && typeof parsed === 'object' ? parsed : {}; } catch { return {}; }
 }
 
+/** Recognize older interactive questions accidentally persisted as MCQ. */
+export function interactiveQuestionType(question: any): string {
+  const type = question?.type === 'QUESTION' && question.label ? question.label : question?.type || 'MCQ';
+  if (type !== 'MCQ') return type;
+  for (const value of [question?.options, question?.optionsEn]) {
+    const options = interactiveOptions(value);
+    if (Array.isArray(options)) continue;
+    if (typeof options.equation === 'string' && options.equation.trim()) return 'MATH_EQUATION';
+    if (Array.isArray(options.items) && (options.leftGroup || options.rightGroup || options.leftCategory || options.rightCategory)) return 'SWIPE_SORT';
+    if (Array.isArray(options.cards) && options.cards.some((card: any) => card && 'front' in card && 'back' in card)) return 'FLASH_CARD';
+    if ('front' in options && 'back' in options) return 'FLASH_CARD';
+  }
+  return type;
+}
+
+export function usesChoiceList(type: string): boolean {
+  return ['MCQ', 'TRUE_FALSE', 'MULTI_SELECT'].includes(type);
+}
+
 export function flashCards(value: any): { front: any; back: any }[] {
   const options = interactiveOptions(value);
   const cards = Array.isArray(options) ? options : Array.isArray(options?.cards) && options.cards.length ? options.cards : [options];

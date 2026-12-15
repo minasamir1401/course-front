@@ -1,4 +1,4 @@
-import { flashCardAnswerCorrect, mathAnswersEqual, swipeSortAnswerCorrect } from './interactiveQuestionData';
+import { flashCardAnswerCorrect, mathAnswersEqual, swipeSortAnswerCorrect, interactiveQuestionType } from './interactiveQuestionData';
 // Shared answer evaluation logic for frontend previews
 
 export const parseStringArray = (val: any): string[] => {
@@ -296,7 +296,8 @@ export function resolveSingleCorrectOptionIndex(question: any, preferEn: boolean
 
 export const isAnswerCorrect = (question: any, selectedAnswer: any): boolean => {
   if (!selectedAnswer && selectedAnswer !== 0) return false;
-  if (question?.type === 'QUESTION' && question.label) question = { ...question, type: question.label };
+  const type = interactiveQuestionType(question);
+  if (question.type !== type) question = { ...question, type };
 
   if (['TEXT', 'EXPLANATION', 'VIDEO', 'IMAGE', 'CONTENT'].includes(question.type) || ['TEXT', 'EXPLANATION', 'VIDEO', 'IMAGE', 'CONTENT'].includes(question.label)) {
     return true;

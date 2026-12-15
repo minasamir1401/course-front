@@ -1,4 +1,5 @@
 "use client";
+import { interactiveOptions, interactiveQuestionType, usesChoiceList } from '@/lib/interactiveQuestionData';
 
 import { shouldSkipImageOptimization } from "@/lib/imageDisplay";
 import React, { useState, useEffect } from "react";
@@ -349,8 +350,9 @@ export default function TakeExamPlayer({ id, isPreviewMode, subExamId, moduleId,
 
         return {
           ...q,
-          options: parseQuestionChoices(q.options),
-          optionsEn: parseQuestionChoices(q.optionsEn),
+          type: interactiveQuestionType(q),
+          options: usesChoiceList(interactiveQuestionType(q)) ? parseQuestionChoices(q.options) : interactiveOptions(q.options),
+          optionsEn: usesChoiceList(interactiveQuestionType(q)) ? parseQuestionChoices(q.optionsEn) : interactiveOptions(q.optionsEn),
           textEn: q.textEn || null,
           explanationEn: q.explanationEn || null,
           hint: q.hint || null,
@@ -433,8 +435,9 @@ export default function TakeExamPlayer({ id, isPreviewMode, subExamId, moduleId,
         }
         const questions = data.questions.map((question: any) => ({
           ...question,
-          options: parseQuestionChoices(question.options),
-          optionsEn: parseQuestionChoices(question.optionsEn),
+          type: interactiveQuestionType(question),
+          options: usesChoiceList(interactiveQuestionType(question)) ? parseQuestionChoices(question.options) : interactiveOptions(question.options),
+          optionsEn: usesChoiceList(interactiveQuestionType(question)) ? parseQuestionChoices(question.optionsEn) : interactiveOptions(question.optionsEn),
           correctAnswers: [],
         }));
         setExam((current: any) => ({ ...current, questions }));
