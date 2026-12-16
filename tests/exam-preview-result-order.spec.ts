@@ -16,20 +16,22 @@ for (const language of ['ar', 'en']) test(`preview colours and result sequence s
   await page.emulateMedia({ reducedMotion: 'reduce' });
   const assessment = { id: 'exam', title: 'اختبار ترتيب الأسئلة والألوان', titleEn: 'Question order and colours', type: 'Exam', duration: 30, passingScore: 50, attemptsAllowed: 3, status: 'PUBLISHED', resultVisibility: 'SHOW_ALL', modules: [], questions };
   let submission: Record<string, unknown> | undefined;
+  let realSubmissionRequests = 0;
   let submittedAnswers: Array<{ questionId: string; selectedAnswer: string }> = [];
   await page.route('**/api/**', route => {
     const path = new URL(route.request().url()).pathname;
     if (path === '/api/auth/me') return route.fulfill({ json: { authenticated: true, user: { id: 'admin', role: 'SUPER_ADMIN' } } });
     if (path === '/api/exams/exam') return route.fulfill({ json: assessment });
-    if (path.endsWith('/submit')) {
+    if (path.endsWith('/submit')) { realSubmissionRequests++; return route.fulfill({ status: 500, json: {error:'Preview must never create a real submission'} }); }
+    if (path.endsWith('/preview-report')) {
       submittedAnswers = route.request().postDataJSON().answers;
       const byId = new Map(submittedAnswers.map(answer => [answer.questionId, answer.selectedAnswer]));
       // Exercise the backend's actual history reconstruction against an unordered relation.
       const rawAnswers = [3, 0, 2, 1].map(index => ({ id: `a${index}`, questionId: questions[index].id, selectedAnswer: byId.get(questions[index].id) || '', isCorrect: byId.get(questions[index].id) === questions[index].correctAnswer, question: questions[index], questionSnapshot: snapshotQuestion(questions[index]) }));
       const reportSnapshot = buildSubmissionSnapshot(assessment, null, {}, questions, rawAnswers, 100, 0);
       const history = historicalSubmission({ answers: rawAnswers, reportSnapshot, totalScore: 4, percentage: 100 });
-      submission = { id: 'preview-order', createdAt: new Date().toISOString(), exam: { ...assessment, totalPoints: 4 }, user: { name: 'Preview author' }, answers: history.answers, reportSnapshot, totalScore: history.totalScore, percentage: history.percentage, correctAnswers: 4, totalQuestions: 4, passed: true, historicalSnapshot: true, earnedXP: 0 };
-      return route.fulfill({ json: { submissionId: 'preview-order' } });
+      submission = { isPreview: true, viewerRole: 'SUPER_ADMIN', id: 'preview-order', createdAt: new Date().toISOString(), exam: { ...assessment, totalPoints: 4 }, user: { name: 'Preview author' }, answers: history.answers, reportSnapshot, totalScore: history.totalScore, percentage: history.percentage, correctAnswers: 4, totalQuestions: 4, passed: true, historicalSnapshot: true, earnedXP: 0 };
+      return route.fulfill({ json: submission });
     }
     if (path === '/api/exams/submissions/preview-order') return route.fulfill({ json: submission });
     return route.fulfill({ json: {} });
@@ -52,7 +54,9 @@ for (const language of ['ar', 'en']) test(`preview colours and result sequence s
   await page.getByRole('button', { name: ar ? 'تسليم الامتحان النهائي' : 'Submit Final Exam', exact: true }).click();
   const dialog = page.getByRole('dialog');
   await dialog.getByRole('button', { name: ar ? 'نعم، قم بالتسليم الآن' : 'Yes, Submit Now', exact: true }).click();
-  await expect(page).toHaveURL(/\/exams\/result\/preview-order/);
+  await expect(page.getByRole('heading', {name: ar ? 'نتيجة التقييم' : 'Result', exact: true})).toBeVisible();
+  await expect(page).toHaveURL(/\/exams\/exam\?preview=true/);
+  expect(realSubmissionRequests).toBe(0);
   await expect(page.getByRole('article')).toHaveCount(4);
   expect(submittedAnswers.map(answer => answer.questionId)).toEqual(['q4', 'q1', 'q2', 'q3']);
   expect(await page.getByRole('article').evaluateAll(elements => elements.map(element => element.getAttribute('data-question-id')))).toEqual(['q1', 'q2', 'q3', 'q4']);

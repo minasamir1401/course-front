@@ -3,6 +3,7 @@ import { interactiveOptions, interactiveQuestionType, usesChoiceList } from '@/l
 
 import { shouldSkipImageOptimization } from "@/lib/imageDisplay";
 import React, { useState, useEffect } from "react";
+import dynamic from 'next/dynamic';
 import Link from "next/link";
 import { OfflineBanner } from "@/components/OfflineBanner";
 import { useModalFocus } from "@/hooks/useModalFocus";
@@ -29,6 +30,8 @@ import InteractiveQuestionRenderer from '@/components/InteractiveQuestionRendere
 import { examArtworkKey } from '@/lib/examArtwork';
 import StudentExamIntro from '@/components/student/StudentExamIntro';
 import styles from './TakeExam.module.css';
+
+const ExamResultView = dynamic(() => import('@/components/exams/ExamResultView'));
 
 // Helper: extract choices array from options (handles array, JSON object, and delimited string formats)
 const parseQuestionChoices = (options: any): string[] => {
@@ -205,7 +208,7 @@ export default function TakeExamPlayer({ id, isPreviewMode, subExamId, moduleId,
 
 
   const [showPreviewAnswers, setShowPreviewAnswers] = useState(false);
-  const [previewFinished, setPreviewFinished] = useState(false);
+  const [previewSubmission, setPreviewSubmission] = useState<any>(null);
   const [reviewFlags, setReviewFlags] = useState<string[]>([]);
   const [revealedHints, setRevealedHints] = useState<Record<string, boolean>>({});
   const hasAutoSubmitted = React.useRef(false);
@@ -314,6 +317,8 @@ export default function TakeExamPlayer({ id, isPreviewMode, subExamId, moduleId,
         ]);
         const matchedSubExam = allSubExams.find((se: any) => se.id === subExamId);
         data.selectedSubExam = data.selectedSubExam || matchedSubExam;
+      } else if (moduleId) {
+        filteredQuestions = filteredQuestions.filter((q: any) => q.moduleId === moduleId && !q.subExamId);
       }
 
       const mappedQuestions = filteredQuestions.map((q: any) => {
@@ -498,18 +503,12 @@ export default function TakeExamPlayer({ id, isPreviewMode, subExamId, moduleId,
   }, [examQuestions, currentQuestion, isPreviewMode, draftKey]);
 
   const handleSubmit = async () => {
-    if (isPreviewMode) {
-      hasAutoSubmitted.current = true;
-      setShowSubmitModal(false);
-      setPreviewFinished(true);
-      return;
-    }
     if (submitting) return;
     setSubmitting(true); setSubmitError("");
     setShowSubmitModal(false);
     try {
       const timeTakenInSeconds = Math.max(0, exam.duration * 60 - remainingTimeRef.current);
-      const res = await apiFetch(`${API_URL}/exams/${id}/submit`, {
+      const res = await apiFetch(`${API_URL}/exams/${id}/${isPreviewMode ? 'preview-report' : 'submit'}`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -518,7 +517,14 @@ export default function TakeExamPlayer({ id, isPreviewMode, subExamId, moduleId,
         body: JSON.stringify({ answers, totalTime: timeTakenInSeconds, subExamId, moduleId, password: passwordInput || null }),
       });
       const data = await res.json().catch(() => ({}));
-      if (res.ok && typeof data.submissionId === "string" && data.submissionId) {
+      if (isPreviewMode) {
+        if (!res.ok || data.isPreview !== true || !Array.isArray(data.answers)) {
+          setSubmitError(language === 'ar' ? 'تعذر عرض تقرير المعاينة. إجاباتك ما زالت موجودة؛ أعد المحاولة.' : 'Could not show the preview report. Your answers are still here; please retry.');
+          return;
+        }
+        hasAutoSubmitted.current = true;
+        setPreviewSubmission(data);
+      } else if (res.ok && typeof data.submissionId === "string" && data.submissionId) {
         if (draftKey) for (const field of ['answers', 'time', 'review_flags']) localStorage.removeItem(`${draftKey}_${field}`);
         router.push(`/exams/result/${data.submissionId}`);
       } else {
@@ -559,6 +565,9 @@ export default function TakeExamPlayer({ id, isPreviewMode, subExamId, moduleId,
 
   // The entry screen shares the student design; starting still uses the same access check.
   if (!started) return <StudentExamIntro unrestrictedTrial={exam.unrestrictedTrial} artworkKey={examArtworkKey(id, subExamId || moduleId)} examId={String(id)} title={displayExamTitle} isEn={isEn} setExamLanguage={setStudentQuestionLang} duration={exam.duration} questions={exam.questionsRequireAccess ? (exam.selectedSubExam?.questionsCount ?? exam.questionsCount ?? 0) : examQuestions.length} type={exam.type} courseTitle={displayCourseTitle} domain={displayDomain} subject={exam.subjects || exam.subject || exam.category || exam.course?.subject} coverImage={exam.selectedSubExam?.coverImage || exam.coverImage} description={exam.description} passwordRequired={Boolean(exam.password)} password={passwordInput} setPassword={setPasswordInput} previewPassword={isPreviewMode && typeof exam.password === 'string' ? exam.password : undefined} preview={isPreviewMode} onClosePreview={onClosePreview} verifying={isVerifying} onStart={handleStartExam} opens={exam.selectedSubExam?.publishDate || exam.startDate} closes={exam.selectedSubExam?.cutOffDate || exam.endDate}/>;
+
+  if (isPreviewMode && previewSubmission) return <ExamResultView previewSubmission={previewSubmission}
+    initialLanguage={studentQuestionLang} onBackToPreview={() => setPreviewSubmission(null)} />;
 
   // ── Exam Taking Screen ────────────────────────────────────────────────────
   const question = getSafeCurrentQuestion(examQuestions, currentQuestion);
@@ -650,9 +659,7 @@ export default function TakeExamPlayer({ id, isPreviewMode, subExamId, moduleId,
         </div>
       )}
 
-      {isPreviewMode && <div className={styles.previewBanner} role="status">{previewFinished
-        ? (isEn ? 'Preview complete. No answers were submitted.' : 'انتهت المعاينة من غير تسليم أي إجابات.')
-        : (isEn ? 'Preview mode — answers are not recorded.' : 'وضع المعاينة — لا تُسجّل الإجابات.')}</div>}
+      {isPreviewMode && <div className={styles.previewBanner} role="status">{isEn ? 'Preview mode — answers are not recorded.' : 'وضع المعاينة — لا تُسجّل الإجابات.'}</div>}
 
       <header className={styles.topbar}><div className={styles.headerInner}>
         <div className={styles.heading}><span className={styles.brand}><Image src="/klevro/brand/klevro-logo.jpg" alt="Klevro" width={33} height={36}/></span><div className={styles.headingCopy}><p className={styles.eyebrow}><span aria-hidden="true"/>{isEn ? 'Assessment in progress' : 'اختبار جارٍ'}</p><h1>{displayExamTitle}</h1><div className={styles.headerMeta}><span className={styles.type}>{exam.type === 'Assignment' ? (isEn ? 'Assignment' : 'واجب تطبيقي') : exam.type === 'Quiz' || exam.type === 'Exam' || !exam.type ? (isEn ? 'Exam' : 'امتحان') : exam.type}</span>{currentQuestionSection && <span>{isEn ? 'Section: ' : 'القسم: '}{currentQuestionSection}</span>}</div></div></div>
