@@ -38,6 +38,9 @@ export default function StudentExamCalculator() {
   const [result, setResult] = useState("");
   const [angleMode, setAngleMode] = useState<CalculatorAngleMode>("DEG");
   const panelId = useId(), launcherRef = useRef<HTMLButtonElement>(null), panelRef = useRef<HTMLDivElement>(null);
+  // A modal dialog makes the rest of document.body inert. Keep its calculator
+  // inside the same top-layer dialog so pointer and keyboard input reach it.
+  const portalHost = isOpen ? (launcherRef.current?.closest('dialog[open]') || document.body) : null;
   const [position, setPosition] = useState({ top: 100, left: 12, width: 360, maxHeight: 600 });
   const close = useCallback(() => { setIsOpen(false); launcherRef.current?.focus({ preventScroll: true }); }, []);
   const positionPanel = useCallback(() => {
@@ -160,8 +163,9 @@ export default function StudentExamCalculator() {
         <Calculator className="w-5 h-5 md:w-6 md:h-6" />
       </button>
 
-      {isOpen && createPortal(
-        <div ref={panelRef} id={panelId} role="dialog" aria-modal={false} aria-label="Scientific Calculator" tabIndex={-1} data-exam-calculator-open dir="ltr" className={styles.panel} style={position}>
+      {isOpen && portalHost && createPortal(
+        <div ref={panelRef} id={panelId} role="dialog" aria-modal={false} aria-label="Scientific Calculator" tabIndex={-1} data-exam-calculator-open data-exam-keyboard-ignore dir="ltr" className={styles.panel} style={position}
+          onKeyDown={event => { event.stopPropagation(); if (event.key === 'Escape') { event.preventDefault(); close(); } }}>
           <div className={styles.header}>
             <div className="flex items-center gap-2 font-black text-sm">
               <Calculator className="w-4 h-4" />
@@ -198,7 +202,7 @@ export default function StudentExamCalculator() {
               </div>
               <input type="text" aria-label="Calculation expression" value={expression} placeholder="0" autoComplete="off" spellCheck={false} maxLength={500}
                 onChange={event => { setExpression(event.target.value); setResult(''); }}
-                onKeyDown={event => { event.stopPropagation(); if (event.key === 'Enter' || event.key === '=') { event.preventDefault(); handleEvaluate(); } }}
+                onKeyDown={event => { if (event.key === 'Enter' || event.key === '=') { event.preventDefault(); handleEvaluate(); } }}
                 className="w-full min-w-0 bg-transparent text-right text-slate-700 font-mono text-lg min-h-[32px] outline-none focus:ring-2 focus:ring-indigo-300 rounded"/>
               <output aria-label="Calculation result" className="block text-right break-all text-indigo-600 font-black text-2xl min-h-[32px] mt-2">
                 {result || " "}
@@ -293,7 +297,7 @@ export default function StudentExamCalculator() {
             </div>
           </div>
         </div>
-      , document.body)}
+      , portalHost)}
     </>
   );
 }
